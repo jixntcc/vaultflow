@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const state = { notes: [], files: [], bound: false, loading: false, query: '', saveTimer: null, saveChain: Promise.resolve(), saveVersion: 0, savedVersion: 0, editorId: null, editorBase: null };
+  const state = { notes: [], files: [], bound: false, loading: false, query: '', saveTimer: null, saveChain: Promise.resolve(), saveVersion: 0, savedVersion: 0, editorId: null, editorBase: null, attachmentsReady: false, pendingAttachmentIds: [] };
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const token = () => localStorage.getItem('vf_token');
   async function api(path, options = {}) {
@@ -57,16 +57,17 @@
     try {
       const data=await api('/api/vault/files?limit=100&page=1');
       state.files=Array.isArray(data.files)?data.files:[];
+      state.attachmentsReady=true;
       $('pvNoteAttachmentChoices').innerHTML=state.files.length ? state.files.map(file=>`
         <label class="pv-attachment-choice"><input type="checkbox" value="${esc(file.id)}" ${selected.includes(String(file.id))?'checked':''}><span>${esc(file.name)}</span><small>${esc(file.mimeType||'File')}</small></label>`).join('') : '<small>No verified files available to attach yet.</small>';
-    } catch(error) { $('pvNoteAttachmentChoices').innerHTML='<small class="pv-error">'+esc(error.message)+'</small>'; }
+    } catch(error) { state.attachmentsReady=true; $('pvNoteAttachmentChoices').innerHTML='<small class="pv-error">'+esc(error.message)+'</small>'; }
   }
   function notePayload() {
     const content=$('pvNoteContent').value;
     let title=$('pvNoteTitle').value.trim();
     if(!title && !content.trim()) return null;
     if(!title) title=content.trim().split(/\s+/).slice(0,6).join(' ').slice(0,160) || 'Untitled note';
-    const attachments=[...$('pvNoteAttachmentChoices').querySelectorAll('input[type="checkbox"]:checked')].map(input=>input.value);
+    const attachments=state.attachmentsReady ? [...$('pvNoteAttachmentChoices').querySelectorAll('input[type="checkbox"]:checked')].map(input=>input.value) : state.pendingAttachmentIds;
     return {title,category:$('pvNoteCategory').value.trim()||'Personal',tags:$('pvNoteTags').value.split(',').map(tag=>tag.trim()).filter(Boolean),content,attachments};
   }
   function snapshot(payload) { return JSON.stringify(payload); }
@@ -79,6 +80,8 @@
     $('pvNoteForm').reset();
     state.editorId=note?.id||null;
     state.editorBase=null;
+    state.attachmentsReady=false;
+    state.pendingAttachmentIds=(note?.attachments||[]).map(String);
     state.saveVersion=0; state.savedVersion=0;
     $('pvNoteId').value=state.editorId||'';
     $('pvNoteEditorTitle').textContent=note?'Edit note':'New note';
