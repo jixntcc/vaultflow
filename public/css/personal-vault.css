@@ -123,3 +123,13 @@
 @media(max-width:620px){#personalVaultPage .pv-notes-card{padding:15px}#personalVaultPage .pv-notes-toolbar{align-items:stretch}#personalVaultPage .pv-note-search{width:100%}#personalVaultPage .pv-note-editor{padding:16px}#personalVaultPage .pv-note-actions{opacity:1}}
 
 #personalVaultPage .pv-note-save-status{min-height:16px;margin:0;color:var(--text-secondary);font-size:11px}#personalVaultPage .pv-note-save-status.is-error{color:var(--danger)}
+
+/* OS4.1F-2 — note lifecycle navigation */
+#personalVaultPage .pv-note-views{display:flex;align-items:center;gap:6px;margin:15px 0 12px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+#personalVaultPage .pv-note-views button{border:1px solid transparent;border-radius:8px;padding:7px 13px;background:transparent;color:var(--text-secondary);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+#personalVaultPage .pv-note-views button:hover{background:var(--bg);color:var(--text)}
+#personalVaultPage .pv-note-views button.active{background:rgba(99,102,241,.10);border-color:rgba(99,102,241,.20);color:var(--primary)}
+#personalVaultPage .pv-note-actions{flex-wrap:wrap}
+#personalVaultPage .pv-note-actions .pv-note-danger{color:var(--danger)}
+#personalVaultPage .pv-note-actions .pv-note-danger:hover{background:rgba(239,68,68,.08);color:var(--danger)}
+#personalVaultPage #pvQuickNote[hidden]{display:none}
