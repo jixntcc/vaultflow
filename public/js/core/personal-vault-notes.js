@@ -91,7 +91,7 @@
     setSaveState(note?'Saved':'Not saved yet');
     $('pvNoteModal').hidden=false;
     loadAttachmentChoices(note?.attachments||[]);
-    state.editorBase=snapshot(notePayload()||{title:'',category:'Personal',tags:[],content:'',attachments:[]});
+    state.editorBase=snapshot({title:note?.title||'',category:note?.category||'Personal',tags:note?.tags||[],content:note?.content||'',attachments:note?.attachments||[]});
     $('pvNoteTitle').focus();
   }
   async function persistEditor(force=false) {
