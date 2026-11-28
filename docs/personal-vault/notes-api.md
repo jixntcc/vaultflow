@@ -9,6 +9,7 @@ All routes require the VaultFlow bearer token and validate the current user sess
 - `GET /api/notes/:id` — read one owned note.
 - `PATCH /api/notes/:id` — update supported fields including title, content, category, tags, pinned, folderId, attachments, and status.
 - `DELETE /api/notes/:id` — move an owned note to trashed; attached files are not deleted.
+- `DELETE /api/notes/:id?permanent=true` — permanently delete only an owned note already in Trash. The response confirms attachments are preserved.
 
 ## Attachment rules
 
@@ -22,9 +23,11 @@ An attachment must reference a VaultFile owned by the authenticated user with st
 - Tags: up to 20 unique tags, 40 characters each.
 - Notes list page size: 1–100.
 - Notes are soft-trashed. Trashing a note never deletes attachments.
+- Archived notes can be restored to Active. Trashed notes can be restored to Active or permanently deleted after explicit confirmation.
+- Permanent deletion is owner-scoped and only accepts notes whose status is already `trashed`.
 - Folder and attachment references are revalidated on create and update.
 - Encryption mode remains the model's existing `provider_managed` default. This is not end-to-end encryption.
 
 ## UI
 
-The Personal Vault page includes a Notes list and editor for title, content, category, tags, pin/unpin, and attachment selection from the first 100 available files. File upload and file verification are not part of this phase, so quarantined files cannot be attached.
+The Personal Vault page includes Active, Archive, and Trash views. Active notes can be pinned, archived, or trashed. Archived notes can be unarchived or trashed. Trashed notes can be restored or permanently deleted. The editor supports title, content, category, tags, autosave, and attachment selection from the first 100 available files. File upload and file verification are not part of this phase, so quarantined files cannot be attached.
