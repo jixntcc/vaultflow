@@ -31,3 +31,7 @@ for (const required of [
 const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
 assert.ok(vercel.routes.some(item => item.src === '/api/notes(?:/.*)?' && item.dest === '/api/notes.js'));
 console.log('VaultFlow OS4.1E Notes API contract checks: PASS');
+
+assert.ok(source.includes("url.searchParams.get('permanent') === 'true'"), 'Permanent deletion must require the explicit permanent query');
+assert.ok(source.includes("status: 'trashed'"), 'Permanent deletion must be restricted to trashed notes');
+assert.ok(source.includes("attachmentsPreserved: true"), 'Permanent deletion must confirm attachments are preserved');
