@@ -2366,6 +2366,7 @@ body { overscroll-behavior-y: auto; }
         <label for="pvNoteCategory">Category</label><input id="pvNoteCategory" maxlength="60" value="Personal" placeholder="Personal">
         <label for="pvNoteTags">Tags <span>(comma separated)</span></label><input id="pvNoteTags" placeholder="ideas, finance, reminders">
         <label for="pvNoteContent">Content</label><textarea id="pvNoteContent" maxlength="100000" rows="8" placeholder="Write your note…"></textarea>
+        <p id="pvNoteSaveStatus" class="pv-note-save-status" role="status" aria-live="polite">Not saved yet</p>
         <div class="pv-note-attachments"><strong>Attach available files</strong><div id="pvNoteAttachmentChoices"><small>Loading your available files…</small></div></div>
         <div class="pv-note-editor-actions"><button class="btn btn-secondary" id="pvNoteCancel" type="button">Cancel</button><button class="btn btn-primary" type="submit" id="pvNoteSave">Save note</button></div>
         <p id="pvNoteFeedback" role="status" aria-live="polite"></p>
