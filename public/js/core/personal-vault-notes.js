@@ -166,6 +166,7 @@
     $('pvNoteSearch').addEventListener('input',event=>{state.query=event.target.value;renderNotes();});
     $('pvNoteForm').addEventListener('submit',saveNote);
     ['pvNoteTitle','pvNoteCategory','pvNoteTags','pvNoteContent'].forEach(id=>$(id).addEventListener('input',scheduleAutosave));
+    $('pvNoteAttachmentChoices').addEventListener('change',scheduleAutosave);
     $('pvNoteClose').addEventListener('click',closeEditor);
     $('pvNoteCancel').addEventListener('click',closeEditor);
     $('pvNoteModal').addEventListener('click',event=>{if(event.target===$('pvNoteModal'))closeEditor();});
