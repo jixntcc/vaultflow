@@ -164,10 +164,12 @@
     $('pvQuickNote').addEventListener('click',()=>openEditor());
     $('pvQuickNoteInput').addEventListener('focus',()=>openEditor());
     $('pvNoteSearch').addEventListener('input',event=>{state.query=event.target.value;renderNotes();});
-    $('pvNoteForm').addEventListener('submit',saveNote);\n    ['pvNoteTitle','pvNoteCategory','pvNoteTags','pvNoteContent'].forEach(id=>$(id).addEventListener('input',scheduleAutosave));
+    $('pvNoteForm').addEventListener('submit',saveNote);
+    ['pvNoteTitle','pvNoteCategory','pvNoteTags','pvNoteContent'].forEach(id=>$(id).addEventListener('input',scheduleAutosave));
     $('pvNoteClose').addEventListener('click',closeEditor);
     $('pvNoteCancel').addEventListener('click',closeEditor);
-    $('pvNoteModal').addEventListener('click',event=>{if(event.target===$('pvNoteModal'))closeEditor();});\n    document.addEventListener('keydown',event=>{if($('pvNoteModal').hidden)return;if(event.key==='Escape'){event.preventDefault();closeEditor();}if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();persistEditor(true);}if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();closeEditor();}});
+    $('pvNoteModal').addEventListener('click',event=>{if(event.target===$('pvNoteModal'))closeEditor();});
+    document.addEventListener('keydown',event=>{if($('pvNoteModal').hidden)return;if(event.key==='Escape'){event.preventDefault();closeEditor();}if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();persistEditor(true);}if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();closeEditor();}});
     $('pvNotesList').addEventListener('click',event=>{
       openFromTarget(event.target);
       const pin=event.target.closest('[data-pv-note-pin]'), trash=event.target.closest('[data-pv-note-trash]');
