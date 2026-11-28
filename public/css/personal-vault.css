@@ -121,3 +121,5 @@
 #personalVaultPage .pv-note-editor-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:8px; }
 #personalVaultPage #pvNoteFeedback { min-height:16px; color:var(--danger); font-size:11px; }
 @media(max-width:620px){#personalVaultPage .pv-notes-card{padding:15px}#personalVaultPage .pv-notes-toolbar{align-items:stretch}#personalVaultPage .pv-note-search{width:100%}#personalVaultPage .pv-note-editor{padding:16px}#personalVaultPage .pv-note-actions{opacity:1}}
+
+#personalVaultPage .pv-note-save-status{min-height:16px;margin:0;color:var(--text-secondary);font-size:11px}#personalVaultPage .pv-note-save-status.is-error{color:var(--danger)}
