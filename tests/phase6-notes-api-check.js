@@ -8,6 +8,8 @@ assert.strictEqual(notes.routeOf('/api/notes/not-an-id'), null);
 assert.strictEqual(notes.normalizeText('  My note  ', 'title', 160, true), 'My note');
 assert.throws(() => notes.normalizeText('   ', 'title', 160, true), e => e.status === 400);
 assert.throws(() => notes.normalizeText('x'.repeat(161), 'title', 160, true), e => e.status === 400);
+assert.strictEqual(notes.normalizeContent('  first line\nsecond line  '), '  first line\nsecond line  ');
+assert.throws(() => notes.normalizeContent('x'.repeat(100001)), e => e.status === 400);
 assert.deepStrictEqual(notes.normalizeTags([' Tax ', 'tax', 'Home']), ['tax', 'home']);
 assert.throws(() => notes.normalizeTags('not-array'), e => e.status === 400);
 assert.deepStrictEqual(notes.normalizeAttachmentIds(['0123456789abcdef01234567']), ['0123456789abcdef01234567']);
@@ -23,7 +25,8 @@ for (const required of [
   "status: 'available'",
   "Note.createIndexes()",
   "status: 'trashed'",
-  "MAX_ATTACHMENTS"
+  "MAX_ATTACHMENTS",
+  "normalizeContent(body.content)"
 ]) assert.ok(source.includes(required), 'Missing notes security contract: ' + required);
 const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
 assert.ok(vercel.routes.some(item => item.src === '/api/notes(?:/.*)?' && item.dest === '/api/notes.js'));
