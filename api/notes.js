@@ -58,6 +58,12 @@ function normalizeText(value, field, max, required = false) {
   if (result.length > max) throw Object.assign(new Error(field + ' exceeds ' + max + ' characters'), { status: 400 });
   return result;
 }
+function normalizeContent(value) {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') throw Object.assign(new Error('content must be text'), { status: 400 });
+  if (value.length > MAX_CONTENT_LENGTH) throw Object.assign(new Error('content exceeds ' + MAX_CONTENT_LENGTH + ' characters'), { status: 400 });
+  return value;
+}
 function normalizeTags(value) {
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length > 20 || value.some(tag => typeof tag !== 'string' || tag.trim().length > 40))
@@ -131,7 +137,7 @@ async function handler(req, res) {
     if (route === 'collection' && req.method === 'POST') {
       const body = bodyOf(req);
       const title = normalizeText(body.title, 'title', 160, true);
-      const content = normalizeText(body.content ?? '', 'content', MAX_CONTENT_LENGTH);
+      const content = normalizeContent(body.content ?? '') ?? '';
       const category = normalizeText(body.category ?? 'Personal', 'category', 60);
       const tags = normalizeTags(body.tags) ?? [];
       const attachments = normalizeAttachmentIds(body.attachments) ?? [];
@@ -150,7 +156,7 @@ async function handler(req, res) {
       const body = bodyOf(req);
       const update = {};
       if (Object.hasOwn(body, 'title')) update.title = normalizeText(body.title, 'title', 160, true);
-      if (Object.hasOwn(body, 'content')) update.content = normalizeText(body.content, 'content', MAX_CONTENT_LENGTH);
+      if (Object.hasOwn(body, 'content')) update.content = normalizeContent(body.content);
       if (Object.hasOwn(body, 'category')) update.category = normalizeText(body.category, 'category', 60);
       if (Object.hasOwn(body, 'tags')) update.tags = normalizeTags(body.tags);
       if (Object.hasOwn(body, 'pinned')) {
@@ -191,6 +197,7 @@ async function handler(req, res) {
 module.exports = handler;
 module.exports.routeOf = routeOf;
 module.exports.normalizeText = normalizeText;
+module.exports.normalizeContent = normalizeContent;
 module.exports.normalizeTags = normalizeTags;
 module.exports.normalizeAttachmentIds = normalizeAttachmentIds;
 module.exports.MAX_CONTENT_LENGTH = MAX_CONTENT_LENGTH;
