@@ -2352,6 +2352,11 @@ body { overscroll-behavior-y: auto; }
     </div>
     <section class="card pv-notes-card" aria-labelledby="pvNotesTitle">
       <div class="pv-card-heading"><div><h2 id="pvNotesTitle">Notes</h2><p>Capture thoughts and keep important ideas close</p></div><span class="pv-count-label" id="pvNotesCount">0 notes</span></div>
+      <nav class="pv-note-views" aria-label="Note views">
+        <button type="button" data-pv-note-view="active" class="active" aria-pressed="true">Notes</button>
+        <button type="button" data-pv-note-view="archived" aria-pressed="false">Archive</button>
+        <button type="button" data-pv-note-view="trashed" aria-pressed="false">Trash</button>
+      </nav>
       <div class="pv-notes-toolbar">
         <button class="pv-quick-note" id="pvQuickNote" type="button"><span class="pv-quick-note-mark">＋</span><span id="pvQuickNoteInput">Take a note…</span></button>
         <input class="pv-note-search" id="pvNoteSearch" type="search" placeholder="Search your notes…" aria-label="Search notes">
