@@ -179,9 +179,15 @@ async function handler(req, res) {
     }
 
     if (route !== 'collection' && req.method === 'DELETE') {
+      if (url.searchParams.get('permanent') === 'true') {
+        const result = await Note.deleteOne({ _id: route.id, userId: user._id, status: 'trashed' }).maxTimeMS(10000);
+        return result.deletedCount === 1
+          ? send(res, 200, { deleted: true, attachmentsPreserved: true })
+          : send(res, 404, { error: 'Trashed note not found' });
+      }
       const note = await Note.findOneAndUpdate(
         { _id: route.id, userId: user._id, status: { $ne: 'trashed' } },
-        { $set: { status: 'trashed', deletedAt: new Date() } },
+        { $set: { status: 'trashed', deletedAt: new Date(), pinned: false } },
         { new: true }
       ).lean().maxTimeMS(10000);
       return note ? send(res, 200, { note: serialize(note) }) : send(res, 404, { error: 'Note not found' });
