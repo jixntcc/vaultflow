@@ -31,6 +31,10 @@ for (const required of [
   "MAX_ATTACHMENTS",
   "normalizeContent(body.content)"
 ]) assert.ok(source.includes(required), 'Missing notes security contract: ' + required);
+const vaultSource = fs.readFileSync(path.join(__dirname, '..', 'api', 'vault.js'), 'utf8');
+assert.ok(vaultSource.includes('createPresignedInlineGetUrl'), 'Image previews must use the inline-only signer');
+assert.ok(vaultSource.includes("url.searchParams.get('preview') === 'true'"), 'Preview mode must be explicit');
+assert.ok(vaultSource.includes("status: 'available'"), 'Preview access must be restricted to available files');
 const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
 assert.ok(vercel.routes.some(item => item.src === '/api/notes(?:/.*)?' && item.dest === '/api/notes.js'));
 console.log('VaultFlow OS4.1E Notes API contract checks: PASS');
