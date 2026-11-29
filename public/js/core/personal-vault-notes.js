@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const state = { notes: [], files: [], bound: false, loading: false, query: '', saveTimer: null, saveChain: Promise.resolve(), saveVersion: 0, savedVersion: 0, editorId: null, editorBase: null, attachmentsReady: false, pendingAttachmentIds: [], status: 'active', filesLoaded: false, previewing: new Set() };
+  const state = { notes: [], files: [], bound: false, loading: false, query: '', saveTimer: null, saveChain: Promise.resolve(), saveVersion: 0, savedVersion: 0, editorId: null, editorBase: null, attachmentsReady: false, pendingAttachmentIds: [], status: 'active', filesLoaded: false, previewing: new Set(), previewUrls: new Map() };
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const token = () => localStorage.getItem('vf_token');
   async function api(path, options = {}) {
@@ -35,7 +35,7 @@
       if (!file) return '<span class="pv-note-attachment-chip" title="Attached file">📎 Attached file</span>';
       const image = /^image\/(jpeg|png|webp|gif)$/.test(file.mimeType || '');
       return image
-        ? '<span class="pv-note-attachment-preview"><img loading="lazy" alt="' + esc(file.name) + '" data-pv-attachment-preview="' + esc(file.id) + '"><small>' + esc(file.name) + '</small></span>'
+        ? '<span class="pv-note-attachment-preview"><img loading="lazy" alt="' + esc(file.name) + '" data-pv-attachment-preview="' + esc(file.id) + '"' + (state.previewUrls.has(String(file.id)) ? ' src="' + esc(state.previewUrls.get(String(file.id))) + '"' : '') + '><small>' + esc(file.name) + '</small></span>'
         : '<span class="pv-note-attachment-chip" title="' + esc(file.name) + '">📎 ' + esc(file.name) + '</span>';
     }).join('');
   }
@@ -43,15 +43,18 @@
     const images = [...document.querySelectorAll('#pvNotesList [data-pv-attachment-preview]')];
     for (const image of images) {
       const id = image.dataset.pvAttachmentPreview;
-      if (!id || state.previewing.has(id)) continue;
+      if (!id) continue;
+      if (state.previewUrls.has(id)) { image.src = state.previewUrls.get(id); continue; }
+      if (state.previewing.has(id)) continue;
       state.previewing.add(id);
       try {
-        const result = await api('/api/vault/files/' + encodeURIComponent(id) + '/download');
-        image.src = result.downloadUrl;
+        const result = await api('/api/vault/files/' + encodeURIComponent(id) + '/download?preview=true');
+        state.previewUrls.set(id, result.previewUrl);
+        document.querySelectorAll('#pvNotesList [data-pv-attachment-preview="' + id + '"]').forEach(node => { node.src = result.previewUrl; });
         image.addEventListener('error', () => { image.closest('.pv-note-attachment-preview')?.classList.add('is-unavailable'); }, { once: true });
       } catch (_) {
         image.closest('.pv-note-attachment-preview')?.classList.add('is-unavailable');
-      }
+      } finally { state.previewing.delete(id); }
     }
   }
   async function loadNotes() {
