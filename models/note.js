@@ -24,6 +24,11 @@ const noteSchema = new mongoose.Schema({
     default: '',
     maxlength: 100000
   },
+  color: {
+    type: String,
+    enum: ['default', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'],
+    default: 'default'
+  },
   category: {
     type: String,
     trim: true,

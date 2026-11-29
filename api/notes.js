@@ -64,6 +64,13 @@ function normalizeContent(value) {
   if (value.length > MAX_CONTENT_LENGTH) throw Object.assign(new Error('content exceeds ' + MAX_CONTENT_LENGTH + ' characters'), { status: 400 });
   return value;
 }
+function normalizeNoteColor(value) {
+  if (value === undefined || value === null || value === '') return 'default';
+  const allowed = ['default', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'];
+  if (typeof value !== 'string' || !allowed.includes(value))
+    throw Object.assign(new Error('Invalid note color'), { status: 400 });
+  return value;
+}
 function normalizeTags(value) {
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length > 20 || value.some(tag => typeof tag !== 'string' || tag.trim().length > 40))
@@ -93,7 +100,7 @@ async function validateRelations(userId, folderId, attachmentIds) {
 function serialize(note) {
   return {
     id: String(note._id), folderId: note.folderId ? String(note.folderId) : null,
-    title: note.title, content: note.content, category: note.category, tags: note.tags || [],
+    title: note.title, content: note.content, category: note.category, color: note.color || 'default', tags: note.tags || [],
     pinned: Boolean(note.pinned), status: note.status,
     attachments: (note.attachments || []).map(id => String(id)),
     createdAt: note.createdAt, updatedAt: note.updatedAt
@@ -139,11 +146,12 @@ async function handler(req, res) {
       const title = normalizeText(body.title, 'title', 160, true);
       const content = normalizeContent(body.content ?? '') ?? '';
       const category = normalizeText(body.category ?? 'Personal', 'category', 60);
+      const color = normalizeNoteColor(body.color);
       const tags = normalizeTags(body.tags) ?? [];
       const attachments = normalizeAttachmentIds(body.attachments) ?? [];
       const folderId = body.folderId ?? null;
       await validateRelations(user._id, folderId, attachments);
-      const note = await Note.create({ userId: user._id, folderId: folderId || null, title, content, category, tags, attachments });
+      const note = await Note.create({ userId: user._id, folderId: folderId || null, title, content, category, color, tags, attachments });
       return send(res, 201, { note: serialize(note) });
     }
 
@@ -158,6 +166,7 @@ async function handler(req, res) {
       if (Object.hasOwn(body, 'title')) update.title = normalizeText(body.title, 'title', 160, true);
       if (Object.hasOwn(body, 'content')) update.content = normalizeContent(body.content);
       if (Object.hasOwn(body, 'category')) update.category = normalizeText(body.category, 'category', 60);
+      if (Object.hasOwn(body, 'color')) update.color = normalizeNoteColor(body.color);
       if (Object.hasOwn(body, 'tags')) update.tags = normalizeTags(body.tags);
       if (Object.hasOwn(body, 'pinned')) {
         if (typeof body.pinned !== 'boolean') return send(res, 400, { error: 'pinned must be a boolean' });
@@ -179,9 +188,15 @@ async function handler(req, res) {
     }
 
     if (route !== 'collection' && req.method === 'DELETE') {
+      if (url.searchParams.get('permanent') === 'true') {
+        const result = await Note.deleteOne({ _id: route.id, userId: user._id, status: 'trashed' }).maxTimeMS(10000);
+        return result.deletedCount === 1
+          ? send(res, 200, { deleted: true, attachmentsPreserved: true })
+          : send(res, 404, { error: 'Trashed note not found' });
+      }
       const note = await Note.findOneAndUpdate(
         { _id: route.id, userId: user._id, status: { $ne: 'trashed' } },
-        { $set: { status: 'trashed', deletedAt: new Date() } },
+        { $set: { status: 'trashed', deletedAt: new Date(), pinned: false } },
         { new: true }
       ).lean().maxTimeMS(10000);
       return note ? send(res, 200, { note: serialize(note) }) : send(res, 404, { error: 'Note not found' });
@@ -199,6 +214,7 @@ module.exports.routeOf = routeOf;
 module.exports.normalizeText = normalizeText;
 module.exports.normalizeContent = normalizeContent;
 module.exports.normalizeTags = normalizeTags;
+module.exports.normalizeNoteColor = normalizeNoteColor;
 module.exports.normalizeAttachmentIds = normalizeAttachmentIds;
 module.exports.MAX_CONTENT_LENGTH = MAX_CONTENT_LENGTH;
 module.exports.MAX_ATTACHMENTS = MAX_ATTACHMENTS;

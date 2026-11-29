@@ -123,3 +123,30 @@
 @media(max-width:620px){#personalVaultPage .pv-notes-card{padding:15px}#personalVaultPage .pv-notes-toolbar{align-items:stretch}#personalVaultPage .pv-note-search{width:100%}#personalVaultPage .pv-note-editor{padding:16px}#personalVaultPage .pv-note-actions{opacity:1}}
 
 #personalVaultPage .pv-note-save-status{min-height:16px;margin:0;color:var(--text-secondary);font-size:11px}#personalVaultPage .pv-note-save-status.is-error{color:var(--danger)}
+
+/* OS4.1F-2 — note lifecycle navigation */
+#personalVaultPage .pv-note-views{display:flex;align-items:center;gap:6px;margin:15px 0 12px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+#personalVaultPage .pv-note-views button{border:1px solid transparent;border-radius:8px;padding:7px 13px;background:transparent;color:var(--text-secondary);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+#personalVaultPage .pv-note-views button:hover{background:var(--bg);color:var(--text)}
+#personalVaultPage .pv-note-views button.active{background:rgba(99,102,241,.10);border-color:rgba(99,102,241,.20);color:var(--primary)}
+#personalVaultPage .pv-note-actions{flex-wrap:wrap}
+#personalVaultPage .pv-note-actions .pv-note-danger{color:var(--danger)}
+#personalVaultPage .pv-note-actions .pv-note-danger:hover{background:rgba(239,68,68,.08);color:var(--danger)}
+#personalVaultPage #pvQuickNote[hidden]{display:none}
+
+
+/* OS4.1F-3 — subtle note colors and attachment previews */
+#personalVaultPage .pv-note-card{background:var(--pv-note-bg,var(--surface));border-color:var(--pv-note-border,var(--border))}
+#personalVaultPage .pv-note-color-red{--pv-note-bg:color-mix(in srgb,#fce7e7 42%,var(--surface));--pv-note-border:color-mix(in srgb,#ef9a9a 45%,var(--border))}
+#personalVaultPage .pv-note-color-orange{--pv-note-bg:color-mix(in srgb,#ffedd5 42%,var(--surface));--pv-note-border:color-mix(in srgb,#fdba74 45%,var(--border))}
+#personalVaultPage .pv-note-color-yellow{--pv-note-bg:color-mix(in srgb,#fef3c7 42%,var(--surface));--pv-note-border:color-mix(in srgb,#fcd34d 45%,var(--border))}
+#personalVaultPage .pv-note-color-green{--pv-note-bg:color-mix(in srgb,#dcfce7 42%,var(--surface));--pv-note-border:color-mix(in srgb,#86efac 45%,var(--border))}
+#personalVaultPage .pv-note-color-blue{--pv-note-bg:color-mix(in srgb,#dbeafe 42%,var(--surface));--pv-note-border:color-mix(in srgb,#93c5fd 45%,var(--border))}
+#personalVaultPage .pv-note-color-purple{--pv-note-bg:color-mix(in srgb,#ede9fe 42%,var(--surface));--pv-note-border:color-mix(in srgb,#c4b5fd 45%,var(--border))}
+#personalVaultPage .pv-note-editor select{width:100%;border:1px solid var(--border);border-radius:8px;padding:10px 11px;background:var(--bg);color:var(--text);font:inherit;font-size:13px}
+#personalVaultPage .pv-note-attachment-strip{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 12px}
+#personalVaultPage .pv-note-attachment-preview{display:flex;flex-direction:column;gap:4px;width:82px;min-width:0}
+#personalVaultPage .pv-note-attachment-preview img{width:82px;height:62px;object-fit:cover;border-radius:7px;border:1px solid var(--border);background:var(--bg)}
+#personalVaultPage .pv-note-attachment-preview small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-secondary);font-size:9px}
+#personalVaultPage .pv-note-attachment-preview.is-unavailable img{display:none}
+#personalVaultPage .pv-note-attachment-chip{display:inline-flex;align-items:center;max-width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text-secondary);font-size:10px;overflow-wrap:anywhere}

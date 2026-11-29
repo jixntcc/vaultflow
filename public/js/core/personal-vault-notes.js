@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const state = { notes: [], files: [], bound: false, loading: false, query: '', saveTimer: null, saveChain: Promise.resolve(), saveVersion: 0, savedVersion: 0, editorId: null, editorBase: null, attachmentsReady: false, pendingAttachmentIds: [] };
+  const state = { notes: [], files: [], bound: false, loading: false, query: '', saveTimer: null, saveChain: Promise.resolve(), saveVersion: 0, savedVersion: 0, editorId: null, editorBase: null, attachmentsReady: false, pendingAttachmentIds: [], status: 'active', filesLoaded: false, previewing: new Set(), previewUrls: new Map() };
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const token = () => localStorage.getItem('vf_token');
   async function api(path, options = {}) {
@@ -19,14 +19,54 @@
     const el=$('pvNoteFeedback'); if (!el) return;
     el.textContent=message; el.classList.toggle('is-error',error);
   }
+
+  async function loadAvailableFiles() {
+    if (state.filesLoaded) return;
+    state.filesLoaded = true;
+    try {
+      const data = await api('/api/vault/files?limit=100&page=1');
+      state.files = Array.isArray(data.files) ? data.files : [];
+      renderNotes();
+    } catch (_) { state.files = []; }
+  }
+  function attachmentMarkup(note) {
+    return (note.attachments || []).map(id => {
+      const file = state.files.find(item => String(item.id) === String(id));
+      if (!file) return '<span class="pv-note-attachment-chip" title="Attached file">📎 Attached file</span>';
+      const image = /^image\/(jpeg|png|webp|gif)$/.test(file.mimeType || '');
+      return image
+        ? '<span class="pv-note-attachment-preview"><img loading="lazy" alt="' + esc(file.name) + '" data-pv-attachment-preview="' + esc(file.id) + '"' + ((state.previewUrls.get(String(file.id))?.expiresAt > Date.now() + 5000) ? ' src="' + esc(state.previewUrls.get(String(file.id)).url) + '"' : '') + '><small>' + esc(file.name) + '</small></span>'
+        : '<span class="pv-note-attachment-chip" title="' + esc(file.name) + '">📎 ' + esc(file.name) + '</span>';
+    }).join('');
+  }
+  async function hydrateAttachmentPreviews() {
+    const images = [...document.querySelectorAll('#pvNotesList [data-pv-attachment-preview]')];
+    for (const image of images) {
+      const id = image.dataset.pvAttachmentPreview;
+      if (!id) continue;
+      const cached = state.previewUrls.get(id);
+      if (cached && cached.expiresAt > Date.now() + 5000) { image.src = cached.url; continue; }
+      if (state.previewing.has(id)) continue;
+      state.previewing.add(id);
+      try {
+        const result = await api('/api/vault/files/' + encodeURIComponent(id) + '/download?preview=true');
+        state.previewUrls.set(id, { url: result.previewUrl, expiresAt: Date.now() + 55000 });
+        document.querySelectorAll('#pvNotesList [data-pv-attachment-preview="' + id + '"]').forEach(node => { node.src = result.previewUrl; });
+        image.addEventListener('error', () => { image.closest('.pv-note-attachment-preview')?.classList.add('is-unavailable'); }, { once: true });
+      } catch (_) {
+        image.closest('.pv-note-attachment-preview')?.classList.add('is-unavailable');
+      } finally { state.previewing.delete(id); }
+    }
+  }
   async function loadNotes() {
     if (state.loading) return;
     state.loading=true;
     $('pvNotesList').innerHTML='<p class="pv-loading">Loading notes…</p>';
     try {
-      const data=await api('/api/notes?status=active&limit=100');
+      const data=await api('/api/notes?status='+encodeURIComponent(state.status)+'&limit=100');
       state.notes=Array.isArray(data.notes)?data.notes:[];
       renderNotes();
+      loadAvailableFiles();
     } catch(error) {
       $('pvNotesList').innerHTML='<p class="pv-error">'+esc(error.message)+'</p>';
     } finally { state.loading=false; }
@@ -34,23 +74,30 @@
   function renderNotes() {
     const query=state.query.trim().toLowerCase();
     const notes=state.notes.filter(note=>!query || [note.title,note.content,note.category,...(note.tags||[])].join(' ').toLowerCase().includes(query));
-    const pinned=notes.filter(note=>note.pinned), others=notes.filter(note=>!note.pinned);
-    const card=note=>`
-      <article class="pv-note-card" data-pv-note-open="${esc(note.id)}" tabindex="0" role="button" aria-label="Open note: ${esc(note.title||'Untitled')}">
-        <div class="pv-note-card-top"><span class="pv-note-category">${esc(note.category||'Personal')}</span>${note.pinned?'<span class="pv-note-pinned" title="Pinned">Pinned</span>':''}</div>
-        ${note.title?'<h3>'+esc(note.title)+'</h3>':''}
-        <p class="pv-note-preview">${esc(note.content||'')}</p>
-        ${(note.tags||[]).length?'<div class="pv-note-tags">'+note.tags.map(tag=>'<span>'+esc(tag)+'</span>').join('')+'</div>':''}
-        <div class="pv-note-card-footer"><small>${note.updatedAt?new Date(note.updatedAt).toLocaleDateString():''}${(note.attachments||[]).length?' · '+note.attachments.length+' attachment(s)':''}</small>
-          <div class="pv-note-actions"><button type="button" data-pv-note-pin="${esc(note.id)}" aria-label="${note.pinned?'Unpin':'Pin'} note" title="${note.pinned?'Unpin':'Pin'}">${note.pinned?'Unpin':'Pin'}</button><button type="button" data-pv-note-trash="${esc(note.id)}" aria-label="Move note to trash" title="Move to trash">Trash</button></div>
-        </div>
-      </article>`;
+    const pinned=state.status==='active'?notes.filter(note=>note.pinned):[], others=state.status==='active'?notes.filter(note=>!note.pinned):notes;
+    const card=note=>{
+      const id=esc(note.id);
+      let actions='';
+      if(state.status==='active') actions='<button type="button" data-pv-note-pin="'+id+'">'+(note.pinned?'Unpin':'Pin')+'</button><button type="button" data-pv-note-archive="'+id+'">Archive</button><button type="button" data-pv-note-trash="'+id+'">Trash</button>';
+      else if(state.status==='archived') actions='<button type="button" data-pv-note-restore="'+id+'">Unarchive</button><button type="button" data-pv-note-trash="'+id+'">Trash</button>';
+      else actions='<button type="button" data-pv-note-restore="'+id+'">Restore</button><button type="button" class="pv-note-danger" data-pv-note-delete="'+id+'">Delete permanently</button>';
+      const openAttrs=state.status==='trashed'?'':'data-pv-note-open="'+id+'" tabindex="0" role="button"';
+      const color = ['red','orange','yellow','green','blue','purple'].includes(note.color) ? note.color : 'default';
+      return '<article class="pv-note-card pv-note-color-'+color+'" '+openAttrs+' aria-label="Note: '+esc(note.title||'Untitled')+'">'+
+        '<div class="pv-note-card-top"><span class="pv-note-category">'+esc(note.category||'Personal')+'</span>'+(note.pinned&&state.status==='active'?'<span class="pv-note-pinned">Pinned</span>':'')+'</div>'+
+        (note.title?'<h3>'+esc(note.title)+'</h3>':'')+'<p class="pv-note-preview">'+esc(note.content||'')+'</p>'+
+        ((note.attachments||[]).length?'<div class="pv-note-attachment-strip">'+attachmentMarkup(note)+'</div>':'')+
+        ((note.tags||[]).length?'<div class="pv-note-tags">'+note.tags.map(tag=>'<span>'+esc(tag)+'</span>').join('')+'</div>':'')+
+        '<div class="pv-note-card-footer"><small>'+(note.updatedAt?new Date(note.updatedAt).toLocaleDateString():'')+((note.attachments||[]).length?' · '+note.attachments.length+' attachment(s)':'')+'</small><div class="pv-note-actions">'+actions+'</div></div></article>';
+    };
     let html='';
     if(pinned.length) html+='<div class="pv-note-group-label">Pinned</div><div class="pv-note-grid">'+pinned.map(card).join('')+'</div>';
     if(others.length) html+=(pinned.length?'<div class="pv-note-group-label pv-note-group-spaced">Others</div>':'')+'<div class="pv-note-grid">'+others.map(card).join('')+'</div>';
-    if(!notes.length) html='<div class="pv-notes-empty"><span>✎</span><strong>'+(query?'No matching notes':'Your notes will appear here')+'</strong><small>'+(query?'Try another search term.':'Capture an idea, thought or reminder. Keep it simple.')+'</small></div>';
+    if(!notes.length) { const empty=state.status==='archived'?'No archived notes':state.status==='trashed'?'Trash is empty':'Your notes will appear here'; html='<div class="pv-notes-empty"><span>✎</span><strong>'+(query?'No matching notes':empty)+'</strong><small>'+(query?'Try another search term.':state.status==='trashed'?'Deleted notes can be restored or permanently removed.':'Capture an idea, thought or reminder. Keep it simple.')+'</small></div>'; }
     $('pvNotesList').innerHTML=html;
-    $('pvNotesCount').textContent=state.notes.length+' note'+(state.notes.length===1?'':'s');
+    hydrateAttachmentPreviews();
+    $('pvNotesCount').textContent=state.notes.length+' '+state.status+' note'+(state.notes.length===1?'':'s');
+    document.querySelectorAll('[data-pv-note-view]').forEach(button=>{const active=button.dataset.pvNoteView===state.status;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));});
   }
   async function loadAttachmentChoices(selected=[]) {
     $('pvNoteAttachmentChoices').innerHTML='<small>Loading your available files…</small>';
@@ -68,7 +115,7 @@
     if(!title && !content.trim()) return null;
     if(!title) title=content.trim().split(/\s+/).slice(0,6).join(' ').slice(0,160) || 'Untitled note';
     const attachments=state.attachmentsReady ? [...$('pvNoteAttachmentChoices').querySelectorAll('input[type="checkbox"]:checked')].map(input=>input.value) : state.pendingAttachmentIds;
-    return {title,category:$('pvNoteCategory').value.trim()||'Personal',tags:$('pvNoteTags').value.split(',').map(tag=>tag.trim()).filter(Boolean),content,attachments};
+    return {title,category:$('pvNoteCategory').value.trim()||'Personal',color:$('pvNoteColor').value,tags:$('pvNoteTags').value.split(',').map(tag=>tag.trim()).filter(Boolean),content,attachments};
   }
   function snapshot(payload) { return JSON.stringify(payload); }
   function setSaveState(label,error=false) {
@@ -87,6 +134,7 @@
     $('pvNoteEditorTitle').textContent=note?'Edit note':'New note';
     $('pvNoteTitle').value=note?.title||'';
     $('pvNoteCategory').value=note?.category||'Personal';
+    $('pvNoteColor').value=note?.color||'default';
     $('pvNoteTags').value=(note?.tags||[]).join(', ');
     $('pvNoteContent').value=note?.content||'';
     $('pvNoteSave').textContent='Save now';
@@ -94,7 +142,7 @@
     setSaveState(note?'Saved':'Not saved yet');
     $('pvNoteModal').hidden=false;
     loadAttachmentChoices(note?.attachments||[]);
-    state.editorBase=snapshot({title:note?.title||'',category:note?.category||'Personal',tags:note?.tags||[],content:note?.content||'',attachments:note?.attachments||[]});
+    state.editorBase=snapshot({title:note?.title||'',category:note?.category||'Personal',color:note?.color||'default',tags:note?.tags||[],content:note?.content||'',attachments:note?.attachments||[]});
     $('pvNoteTitle').focus();
   }
   async function persistEditor(force=false) {
@@ -147,9 +195,14 @@
     const saved=await persistEditor(true);
     if(saved) await closeEditor();
   }
-  async function mutateNote(id, method, body) {
-    try { await api('/api/notes/'+encodeURIComponent(id),{method,...(body?{body:JSON.stringify(body)}:{})}); await loadNotes(); }
+  async function mutateNote(id, method, body, query='') {
+    try { await api('/api/notes/'+encodeURIComponent(id)+query,{method,...(body?{body:JSON.stringify(body)}:{})}); await loadNotes(); }
     catch(error) { window.alert(error.message); }
+  }
+  function changeView(status) {
+    if(!['active','archived','trashed'].includes(status)||status===state.status)return;
+    state.status=status; state.query=''; $('pvNoteSearch').value='';
+    $('pvQuickNote').hidden=status!=='active'; loadNotes();
   }
   function openFromTarget(target) {
     const card=target.closest('[data-pv-note-open]');
@@ -164,8 +217,10 @@
     $('pvQuickNote').addEventListener('click',()=>openEditor());
     $('pvQuickNoteInput').addEventListener('focus',()=>openEditor());
     $('pvNoteSearch').addEventListener('input',event=>{state.query=event.target.value;renderNotes();});
+    document.querySelectorAll('[data-pv-note-view]').forEach(button=>button.addEventListener('click',()=>changeView(button.dataset.pvNoteView)));
     $('pvNoteForm').addEventListener('submit',saveNote);
     ['pvNoteTitle','pvNoteCategory','pvNoteTags','pvNoteContent'].forEach(id=>$(id).addEventListener('input',scheduleAutosave));
+    $('pvNoteColor').addEventListener('change',scheduleAutosave);
     $('pvNoteAttachmentChoices').addEventListener('change',scheduleAutosave);
     $('pvNoteClose').addEventListener('click',closeEditor);
     $('pvNoteCancel').addEventListener('click',closeEditor);
@@ -173,9 +228,12 @@
     document.addEventListener('keydown',event=>{if($('pvNoteModal').hidden)return;if(event.key==='Escape'){event.preventDefault();closeEditor();}if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();persistEditor(true);}if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();closeEditor();}});
     $('pvNotesList').addEventListener('click',event=>{
       openFromTarget(event.target);
-      const pin=event.target.closest('[data-pv-note-pin]'), trash=event.target.closest('[data-pv-note-trash]');
+      const pin=event.target.closest('[data-pv-note-pin]'), archive=event.target.closest('[data-pv-note-archive]'), trash=event.target.closest('[data-pv-note-trash]'), restore=event.target.closest('[data-pv-note-restore]'), remove=event.target.closest('[data-pv-note-delete]');
       if(pin){const note=state.notes.find(item=>item.id===pin.dataset.pvNotePin);if(note)mutateNote(note.id,'PATCH',{pinned:!note.pinned});}
-      else if(trash){const note=state.notes.find(item=>item.id===trash.dataset.pvNoteTrash);if(note&&window.confirm('Move this note to Trash? Attached files will remain in your vault.'))mutateNote(note.id,'DELETE');}
+      else if(archive){mutateNote(archive.dataset.pvNoteArchive,'PATCH',{status:'archived',pinned:false});}
+      else if(trash){if(window.confirm('Move this note to Trash? You can restore it later. Attached files will remain in your vault.'))mutateNote(trash.dataset.pvNoteTrash,'DELETE');}
+      else if(restore){mutateNote(restore.dataset.pvNoteRestore,'PATCH',{status:'active'});}
+      else if(remove){if(window.confirm('Permanently delete this note? This cannot be undone. Attached files will remain in your Vault.'))mutateNote(remove.dataset.pvNoteDelete,'DELETE',null,'?permanent=true');}
     });
     $('pvNotesList').addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches('[data-pv-note-open]')){event.preventDefault();openFromTarget(event.target);}});
   }
