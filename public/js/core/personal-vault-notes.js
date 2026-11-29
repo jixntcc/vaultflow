@@ -35,7 +35,7 @@
       if (!file) return '<span class="pv-note-attachment-chip" title="Attached file">📎 Attached file</span>';
       const image = /^image\/(jpeg|png|webp|gif)$/.test(file.mimeType || '');
       return image
-        ? '<span class="pv-note-attachment-preview"><img loading="lazy" alt="' + esc(file.name) + '" data-pv-attachment-preview="' + esc(file.id) + '"' + (state.previewUrls.has(String(file.id)) ? ' src="' + esc(state.previewUrls.get(String(file.id))) + '"' : '') + '><small>' + esc(file.name) + '</small></span>'
+        ? '<span class="pv-note-attachment-preview"><img loading="lazy" alt="' + esc(file.name) + '" data-pv-attachment-preview="' + esc(file.id) + '"' + ((state.previewUrls.get(String(file.id))?.expiresAt > Date.now() + 5000) ? ' src="' + esc(state.previewUrls.get(String(file.id)).url) + '"' : '') + '><small>' + esc(file.name) + '</small></span>'
         : '<span class="pv-note-attachment-chip" title="' + esc(file.name) + '">📎 ' + esc(file.name) + '</span>';
     }).join('');
   }
@@ -44,12 +44,13 @@
     for (const image of images) {
       const id = image.dataset.pvAttachmentPreview;
       if (!id) continue;
-      if (state.previewUrls.has(id)) { image.src = state.previewUrls.get(id); continue; }
+      const cached = state.previewUrls.get(id);
+      if (cached && cached.expiresAt > Date.now() + 5000) { image.src = cached.url; continue; }
       if (state.previewing.has(id)) continue;
       state.previewing.add(id);
       try {
         const result = await api('/api/vault/files/' + encodeURIComponent(id) + '/download?preview=true');
-        state.previewUrls.set(id, result.previewUrl);
+        state.previewUrls.set(id, { url: result.previewUrl, expiresAt: Date.now() + 55000 });
         document.querySelectorAll('#pvNotesList [data-pv-attachment-preview="' + id + '"]').forEach(node => { node.src = result.previewUrl; });
         image.addEventListener('error', () => { image.closest('.pv-note-attachment-preview')?.classList.add('is-unavailable'); }, { once: true });
       } catch (_) {
