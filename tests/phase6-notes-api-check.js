@@ -11,6 +11,9 @@ assert.throws(() => notes.normalizeText('x'.repeat(161), 'title', 160, true), e 
 assert.strictEqual(notes.normalizeContent('  first line\nsecond line  '), '  first line\nsecond line  ');
 assert.throws(() => notes.normalizeContent('x'.repeat(100001)), e => e.status === 400);
 assert.deepStrictEqual(notes.normalizeTags([' Tax ', 'tax', 'Home']), ['tax', 'home']);
+assert.strictEqual(notes.normalizeNoteColor('blue'), 'blue');
+assert.strictEqual(notes.normalizeNoteColor(undefined), 'default');
+assert.throws(() => notes.normalizeNoteColor('neon'), e => e.status === 400);
 assert.throws(() => notes.normalizeTags('not-array'), e => e.status === 400);
 assert.deepStrictEqual(notes.normalizeAttachmentIds(['0123456789abcdef01234567']), ['0123456789abcdef01234567']);
 assert.throws(() => notes.normalizeAttachmentIds(['bad-id']), e => e.status === 400);
