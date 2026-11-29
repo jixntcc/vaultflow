@@ -35,6 +35,10 @@ const vaultSource = fs.readFileSync(path.join(__dirname, '..', 'api', 'vault.js'
 assert.ok(vaultSource.includes('createPresignedInlineGetUrl'), 'Image previews must use the inline-only signer');
 assert.ok(vaultSource.includes("url.searchParams.get('preview') === 'true'"), 'Preview mode must be explicit');
 assert.ok(vaultSource.includes("status: 'available'"), 'Preview access must be restricted to available files');
+assert.ok(vaultSource.includes("/^image\\/(jpeg|png|webp|gif)$/"), 'Only supported raster images may be previewed');
+const storageSource = fs.readFileSync(path.join(__dirname, '..', 'lib', 'storage', 'r2.js'), 'utf8');
+assert.ok(storageSource.includes("ResponseContentDisposition: 'inline'"), 'Image preview URLs must use inline disposition');
+assert.ok(storageSource.includes('createPresignedInlineGetUrl,'), 'Inline preview signer must be exported');
 const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
 assert.ok(vercel.routes.some(item => item.src === '/api/notes(?:/.*)?' && item.dest === '/api/notes.js'));
 console.log('VaultFlow OS4.1E Notes API contract checks: PASS');
