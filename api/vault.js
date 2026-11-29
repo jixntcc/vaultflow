@@ -6,7 +6,7 @@ const jwt = require('jsonwebtoken');
 const VaultFile = require('../models/vault-file');
 const VaultUsage = require('../models/vault-usage');
 const VaultFolder = require('../models/vault-folder');
-const { createPresignedPutUrl, createPresignedGetUrl, headR2Object, promoteR2Object, deleteR2Object } = require('../lib/storage/r2');
+const { createPresignedPutUrl, createPresignedGetUrl, createPresignedInlineGetUrl, headR2Object, promoteR2Object, deleteR2Object } = require('../lib/storage/r2');
 
 const JWT_ISSUER = process.env.JWT_ISSUER || 'vaultflow';
 const JWT_AUDIENCE = process.env.JWT_AUDIENCE || 'vaultflow-web';
