@@ -214,6 +214,7 @@ module.exports.routeOf = routeOf;
 module.exports.normalizeText = normalizeText;
 module.exports.normalizeContent = normalizeContent;
 module.exports.normalizeTags = normalizeTags;
+module.exports.normalizeNoteColor = normalizeNoteColor;
 module.exports.normalizeAttachmentIds = normalizeAttachmentIds;
 module.exports.MAX_CONTENT_LENGTH = MAX_CONTENT_LENGTH;
 module.exports.MAX_ATTACHMENTS = MAX_ATTACHMENTS;
