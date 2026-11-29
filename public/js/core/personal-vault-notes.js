@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const state = { notes: [], files: [], bound: false, loading: false, query: '' };
+  const state = { notes: [], files: [], bound: false, loading: false, query: '', saveTimer: null, saveChain: Promise.resolve(), saveVersion: 0, savedVersion: 0, editorId: null, editorBase: null, attachmentsReady: false, pendingAttachmentIds: [] };
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const token = () => localStorage.getItem('vf_token');
   async function api(path, options = {}) {
@@ -57,38 +57,95 @@
     try {
       const data=await api('/api/vault/files?limit=100&page=1');
       state.files=Array.isArray(data.files)?data.files:[];
+      state.attachmentsReady=true;
       $('pvNoteAttachmentChoices').innerHTML=state.files.length ? state.files.map(file=>`
         <label class="pv-attachment-choice"><input type="checkbox" value="${esc(file.id)}" ${selected.includes(String(file.id))?'checked':''}><span>${esc(file.name)}</span><small>${esc(file.mimeType||'File')}</small></label>`).join('') : '<small>No verified files available to attach yet.</small>';
-    } catch(error) { $('pvNoteAttachmentChoices').innerHTML='<small class="pv-error">'+esc(error.message)+'</small>'; }
+    } catch(error) { state.attachmentsReady=true; $('pvNoteAttachmentChoices').innerHTML='<small class="pv-error">'+esc(error.message)+'</small>'; }
+  }
+  function notePayload() {
+    const content=$('pvNoteContent').value;
+    let title=$('pvNoteTitle').value.trim();
+    if(!title && !content.trim()) return null;
+    if(!title) title=content.trim().split(/\s+/).slice(0,6).join(' ').slice(0,160) || 'Untitled note';
+    const attachments=state.attachmentsReady ? [...$('pvNoteAttachmentChoices').querySelectorAll('input[type="checkbox"]:checked')].map(input=>input.value) : state.pendingAttachmentIds;
+    return {title,category:$('pvNoteCategory').value.trim()||'Personal',tags:$('pvNoteTags').value.split(',').map(tag=>tag.trim()).filter(Boolean),content,attachments};
+  }
+  function snapshot(payload) { return JSON.stringify(payload); }
+  function setSaveState(label,error=false) {
+    const el=$('pvNoteSaveStatus'); if(!el) return;
+    el.textContent=label; el.classList.toggle('is-error',error);
   }
   function openEditor(note=null) {
+    clearTimeout(state.saveTimer);
     $('pvNoteForm').reset();
-    $('pvNoteId').value=note?.id||'';
+    state.editorId=note?.id||null;
+    state.editorBase=null;
+    state.attachmentsReady=false;
+    state.pendingAttachmentIds=(note?.attachments||[]).map(String);
+    state.saveVersion=0; state.savedVersion=0;
+    $('pvNoteId').value=state.editorId||'';
     $('pvNoteEditorTitle').textContent=note?'Edit note':'New note';
     $('pvNoteTitle').value=note?.title||'';
     $('pvNoteCategory').value=note?.category||'Personal';
     $('pvNoteTags').value=(note?.tags||[]).join(', ');
     $('pvNoteContent').value=note?.content||'';
-    $('pvNoteSave').textContent=note?'Save changes':'Save note';
+    $('pvNoteSave').textContent='Save now';
     setFeedback('');
+    setSaveState(note?'Saved':'Not saved yet');
     $('pvNoteModal').hidden=false;
     loadAttachmentChoices(note?.attachments||[]);
+    state.editorBase=snapshot({title:note?.title||'',category:note?.category||'Personal',tags:note?.tags||[],content:note?.content||'',attachments:note?.attachments||[]});
     $('pvNoteTitle').focus();
   }
-  function closeEditor() { $('pvNoteModal').hidden=true; }
+  async function persistEditor(force=false) {
+    clearTimeout(state.saveTimer);
+    const payload=notePayload();
+    if(!payload) { setSaveState('Not saved yet'); return true; }
+    const version=state.saveVersion;
+    const serialized=snapshot(payload);
+    if(!force && serialized===state.editorBase) return true;
+    setSaveState('Saving…');
+    const operation=async()=>{
+      const id=state.editorId;
+      const data=await api(id?'/api/notes/'+encodeURIComponent(id):'/api/notes',{
+        method:id?'PATCH':'POST',body:JSON.stringify(payload)
+      });
+      if(!state.editorId) {
+        state.editorId=data.note.id;
+        $('pvNoteId').value=state.editorId;
+      }
+      state.editorBase=serialized;
+      state.savedVersion=version;
+      const index=state.notes.findIndex(item=>item.id===data.note.id);
+      if(index>=0) state.notes[index]=data.note; else state.notes.unshift(data.note);
+      setSaveState('Saved');
+    };
+    state.saveChain=state.saveChain.then(operation,operation);
+    try { await state.saveChain; return true; }
+    catch(error) { setSaveState('Could not save — retrying when you edit',true); setFeedback(error.message,true); return false; }
+  }
+  function scheduleAutosave() {
+    state.saveVersion++;
+    setSaveState('Unsaved changes');
+    clearTimeout(state.saveTimer);
+    state.saveTimer=setTimeout(()=>{persistEditor(false);},700);
+  }
+  async function closeEditor() {
+    clearTimeout(state.saveTimer);
+    const payload=notePayload();
+    if(payload && snapshot(payload)!==state.editorBase) {
+      const saved=await persistEditor(true);
+      if(!saved) return;
+    }
+    $('pvNoteModal').hidden=true;
+    await loadNotes();
+  }
   async function saveNote(event) {
     event.preventDefault();
-    const id=$('pvNoteId').value;
-    const attachments=[...$('pvNoteAttachmentChoices').querySelectorAll('input[type="checkbox"]:checked')].map(input=>input.value);
-    const payload={title:$('pvNoteTitle').value.trim(),category:$('pvNoteCategory').value.trim()||'Personal',tags:$('pvNoteTags').value.split(',').map(tag=>tag.trim()).filter(Boolean),content:$('pvNoteContent').value,attachments};
-    if(!payload.title && !payload.content.trim()) return setFeedback('Write a title or some note content first.',true);
-    if(!payload.title) payload.title=payload.content.trim().split(/\s+/).slice(0,6).join(' ').slice(0,160);
-    $('pvNoteSave').disabled=true;
-    try {
-      await api(id?'/api/notes/'+encodeURIComponent(id):'/api/notes',{method:id?'PATCH':'POST',body:JSON.stringify(payload)});
-      closeEditor(); await loadNotes();
-    } catch(error) { setFeedback(error.message,true); }
-    finally { $('pvNoteSave').disabled=false; }
+    const payload=notePayload();
+    if(!payload) return setFeedback('Write a title or some note content first.',true);
+    const saved=await persistEditor(true);
+    if(saved) await closeEditor();
   }
   async function mutateNote(id, method, body) {
     try { await api('/api/notes/'+encodeURIComponent(id),{method,...(body?{body:JSON.stringify(body)}:{})}); await loadNotes(); }
@@ -108,9 +165,12 @@
     $('pvQuickNoteInput').addEventListener('focus',()=>openEditor());
     $('pvNoteSearch').addEventListener('input',event=>{state.query=event.target.value;renderNotes();});
     $('pvNoteForm').addEventListener('submit',saveNote);
+    ['pvNoteTitle','pvNoteCategory','pvNoteTags','pvNoteContent'].forEach(id=>$(id).addEventListener('input',scheduleAutosave));
+    $('pvNoteAttachmentChoices').addEventListener('change',scheduleAutosave);
     $('pvNoteClose').addEventListener('click',closeEditor);
     $('pvNoteCancel').addEventListener('click',closeEditor);
     $('pvNoteModal').addEventListener('click',event=>{if(event.target===$('pvNoteModal'))closeEditor();});
+    document.addEventListener('keydown',event=>{if($('pvNoteModal').hidden)return;if(event.key==='Escape'){event.preventDefault();closeEditor();}if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();persistEditor(true);}if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();closeEditor();}});
     $('pvNotesList').addEventListener('click',event=>{
       openFromTarget(event.target);
       const pin=event.target.closest('[data-pv-note-pin]'), trash=event.target.closest('[data-pv-note-trash]');
