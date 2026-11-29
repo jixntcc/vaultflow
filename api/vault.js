@@ -439,6 +439,13 @@ async function handleFileManager(req, res, route, user) {
     const file = await VaultFile.findOne({ _id: route.id, userId: user._id, status: 'available' })
       .select('_id objectKey originalName mimeType').lean().maxTimeMS(10000);
     if (!file) return sendJson(res, 404, { error: 'Available file not found' });
+    if (url.searchParams.get('preview') === 'true') {
+      if (!/^image\/(jpeg|png|webp|gif)$/.test(file.mimeType || '')) {
+        return sendJson(res, 415, { error: 'Inline preview is not supported for this file type' });
+      }
+      const previewUrl = await createPresignedInlineGetUrl({ key: file.objectKey, expiresIn: 60 });
+      return sendJson(res, 200, { previewUrl, expiresInSeconds: 60, file: { id: String(file._id), name: file.originalName, mimeType: file.mimeType } });
+    }
     const downloadUrl = await createPresignedGetUrl({ key: file.objectKey, expiresIn: 60 });
     return sendJson(res, 200, { downloadUrl, expiresInSeconds: 60, file: { id: String(file._id), name: file.originalName, mimeType: file.mimeType } });
   }
