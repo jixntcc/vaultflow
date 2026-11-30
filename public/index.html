@@ -2806,7 +2806,6 @@ body { overscroll-behavior-y: auto; }
             });
             document.querySelectorAll('[data-close-habit]').forEach(b => b.addEventListener('click', () => closeModal('habitModal')));
             document.querySelectorAll('[data-close-history]').forEach(b => b.addEventListener('click', () => closeModal('habitHistoryModal')));
-            document.getElementById('habitsList')?.addEventListener('click', handleHabitActionClick);
 
             // Transaction form
             document.getElementById('transactionForm').addEventListener('submit', handleTransactionSubmit);
