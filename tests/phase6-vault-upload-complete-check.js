@@ -13,7 +13,7 @@ function main() {
   assert.strictEqual(vaultHandler.getCompletionFileId('/api/vault/uploads/not-an-id/complete'), null);
   assert.strictEqual(vaultHandler.getCompletionFileId(`/api/vault/uploads/${id}/complete/extra`), null);
 
-  for (const name of ['headR2Object', 'promoteR2Object', 'deleteR2Object']) {
+  for (const name of ['headR2Object', 'getR2Object', 'promoteR2Object', 'deleteR2Object']) {
     assert.strictEqual(typeof r2[name], 'function', `R2 helper ${name} must be exported`);
   }
 
@@ -26,6 +26,9 @@ function main() {
     'headR2Object(file.uploadObjectKey)',
     'Number(sourceHead.ContentLength) !== file.sizeBytes',
     'sourceHead.ContentType',
+    'getR2Object({ key: file.uploadObjectKey })',
+    'verifyFileBuffer(bytes, file.mimeType)',
+    'checksumSha256: verification.checksumSha256',
     'sourceEtag: sourceHead.ETag',
     "status: 'quarantined'",
     'reservedBytes: { $gte: file.sizeBytes }',
