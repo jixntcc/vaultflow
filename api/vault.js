@@ -6,13 +6,14 @@ const jwt = require('jsonwebtoken');
 const VaultFile = require('../models/vault-file');
 const VaultUsage = require('../models/vault-usage');
 const VaultFolder = require('../models/vault-folder');
-const { createPresignedPutUrl, createPresignedGetUrl, createPresignedInlineGetUrl, headR2Object, promoteR2Object, deleteR2Object } = require('../lib/storage/r2');
+const { createPresignedPutUrl, createPresignedGetUrl, createPresignedInlineGetUrl, headR2Object, getR2Object, promoteR2Object, deleteR2Object } = require('../lib/storage/r2');
 
 const JWT_ISSUER = process.env.JWT_ISSUER || 'vaultflow';
 const JWT_AUDIENCE = process.env.JWT_AUDIENCE || 'vaultflow-web';
 const JWT_ALGORITHM = 'HS256';
-const MAX_FILE_BYTES = 100 * 1024 * 1024;
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const UPLOAD_URL_TTL_SECONDS = 300;
+const { verifyFileBuffer } = require('../lib/storage/file-verification');
 
 const MIME_TYPES = Object.freeze({
   'application/pdf': { extension: 'pdf', category: 'document' },
@@ -146,7 +147,7 @@ function normalizeUploadRequest(body) {
     throw Object.assign(new Error('sizeBytes must be a positive integer'), { status: 400 });
   }
   if (sizeBytes > MAX_FILE_BYTES) {
-    throw Object.assign(new Error('Maximum file size is 100 MiB'), { status: 413 });
+    throw Object.assign(new Error('Maximum file size is 50 MiB'), { status: 413 });
   }
 
   let folderId = null;
@@ -239,8 +240,25 @@ async function failPendingUpload(file, reason) {
 async function completeUpload(userId, fileId) {
   const file = await VaultFile.findOne({ _id: fileId, userId }).lean().maxTimeMS(10000);
   if (!file) return { status: 404, body: { error: 'File not found' } };
-  if (file.status === 'quarantined' || file.status === 'available') {
-    return { status: 200, body: { fileId: String(file._id), status: file.status, idempotent: true } };
+  if (file.status === 'quarantined') {
+    // Older completed uploads may still be quarantined from the previous workflow.
+    // Their content verification and checksum were already completed before this state.
+    const released = await VaultFile.findOneAndUpdate(
+      { _id: file._id, userId, status: 'quarantined', checksumSha256: { $exists: true, $ne: '' } },
+      { $set: { status: 'available' } },
+      { new: true }
+    ).select('_id status').lean().maxTimeMS(10000);
+    if (released) {
+      return { status: 200, body: { fileId: String(file._id), status: 'available', idempotent: true } };
+    }
+    const current = await VaultFile.findOne({ _id: file._id, userId }).select('_id status').lean().maxTimeMS(10000);
+    if (current?.status === 'available') {
+      return { status: 200, body: { fileId: String(file._id), status: 'available', idempotent: true } };
+    }
+    return { status: 409, body: { error: 'This upload cannot be released', status: current?.status || 'unknown' } };
+  }
+  if (file.status === 'available') {
+    return { status: 200, body: { fileId: String(file._id), status: 'available', idempotent: true } };
   }
   if (file.status !== 'pending_upload') return { status: 409, body: { error: 'This upload cannot be completed', status: file.status } };
 
@@ -260,6 +278,22 @@ async function completeUpload(userId, fileId) {
   }
   if (!sourceHead.ETag) throw Object.assign(new Error('Storage did not return an object ETag'), { status: 503 });
 
+  let verification;
+  try {
+    const storedObject = await getR2Object({ key: file.uploadObjectKey });
+    if (!storedObject.Body || typeof storedObject.Body.transformToByteArray !== 'function') {
+      throw new Error('Storage response did not provide a readable object body');
+    }
+    const bytes = Buffer.from(await storedObject.Body.transformToByteArray());
+    if (bytes.length !== file.sizeBytes) {
+      throw new Error('Downloaded object size does not match the upload reservation');
+    }
+    verification = verifyFileBuffer(bytes, file.mimeType);
+  } catch (error) {
+    await failPendingUpload(file, error.message || 'File content verification failed');
+    return { status: 422, body: { error: 'Uploaded file failed content verification' } };
+  }
+
   await promoteR2Object({ sourceKey: file.uploadObjectKey, destinationKey: file.objectKey, sourceEtag: sourceHead.ETag, contentType: file.mimeType });
   const finalHead = await headR2Object(file.objectKey);
   if (Number(finalHead.ContentLength) !== file.sizeBytes ||
@@ -274,7 +308,7 @@ async function completeUpload(userId, fileId) {
     await session.withTransaction(async () => {
       completedFile = await VaultFile.findOneAndUpdate(
         { _id: file._id, userId, status: 'pending_upload' },
-        { $set: { status: 'quarantined', etag: finalHead.ETag || sourceHead.ETag } },
+        { $set: { status: 'available', etag: finalHead.ETag || sourceHead.ETag, checksumSha256: verification.checksumSha256 } },
         { new: true, session }
       ).lean();
       if (!completedFile) {

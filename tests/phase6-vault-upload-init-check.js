@@ -7,7 +7,7 @@ const mongoose = require('mongoose');
 const vaultHandler = require('../api/vault');
 const r2 = require('../lib/storage/r2');
 
-const MAX_FILE_BYTES = 100 * 1024 * 1024;
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
 function expectStatus(fn, status, message) {
   assert.throws(fn, error => error.status === status, message);
@@ -39,7 +39,7 @@ function main() {
     originalName: 'too-large.pdf',
     mimeType: 'application/pdf',
     sizeBytes: MAX_FILE_BYTES + 1
-  }), 413, 'Files larger than 100 MiB must be rejected');
+  }), 413, 'Files larger than 50 MiB must be rejected');
 
   expectStatus(() => vaultHandler.normalizeUploadRequest({
     originalName: '../secret.pdf',
