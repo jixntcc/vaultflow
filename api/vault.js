@@ -240,8 +240,25 @@ async function failPendingUpload(file, reason) {
 async function completeUpload(userId, fileId) {
   const file = await VaultFile.findOne({ _id: fileId, userId }).lean().maxTimeMS(10000);
   if (!file) return { status: 404, body: { error: 'File not found' } };
-  if (file.status === 'quarantined' || file.status === 'available') {
-    return { status: 200, body: { fileId: String(file._id), status: file.status, idempotent: true } };
+  if (file.status === 'quarantined') {
+    // Older completed uploads may still be quarantined from the previous workflow.
+    // Their content verification and checksum were already completed before this state.
+    const released = await VaultFile.findOneAndUpdate(
+      { _id: file._id, userId, status: 'quarantined', checksumSha256: { $exists: true, $ne: '' } },
+      { $set: { status: 'available' } },
+      { new: true }
+    ).select('_id status').lean().maxTimeMS(10000);
+    if (released) {
+      return { status: 200, body: { fileId: String(file._id), status: 'available', idempotent: true } };
+    }
+    const current = await VaultFile.findOne({ _id: file._id, userId }).select('_id status').lean().maxTimeMS(10000);
+    if (current?.status === 'available') {
+      return { status: 200, body: { fileId: String(file._id), status: 'available', idempotent: true } };
+    }
+    return { status: 409, body: { error: 'This upload cannot be released', status: current?.status || 'unknown' } };
+  }
+  if (file.status === 'available') {
+    return { status: 200, body: { fileId: String(file._id), status: 'available', idempotent: true } };
   }
   if (file.status !== 'pending_upload') return { status: 409, body: { error: 'This upload cannot be completed', status: file.status } };
 
@@ -291,7 +308,7 @@ async function completeUpload(userId, fileId) {
     await session.withTransaction(async () => {
       completedFile = await VaultFile.findOneAndUpdate(
         { _id: file._id, userId, status: 'pending_upload' },
-        { $set: { status: 'quarantined', etag: finalHead.ETag || sourceHead.ETag, checksumSha256: verification.checksumSha256 } },
+        { $set: { status: 'available', etag: finalHead.ETag || sourceHead.ETag, checksumSha256: verification.checksumSha256 } },
         { new: true, session }
       ).lean();
       if (!completedFile) {
