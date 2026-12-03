@@ -66,20 +66,25 @@ async function main() {
   });
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  let email = '';
+  let identifier = '';
   try {
-    email = (await rl.question('Enter the email address of your VaultFlow account (used only to select your account): '))
-      .trim().toLowerCase();
+    identifier = (await rl.question('Enter your VaultFlow username or email (used only to select your account): '))
+      .trim();
   } finally {
     rl.close();
   }
-  assert(email && email.length <= 320, 'A valid account email is required.');
+  assert(identifier && identifier.length <= 320, 'A valid username or email is required.');
 
   const user = await mongoose.connection.db.collection('users').findOne(
-    { email },
+    {
+      $or: [
+        { username: identifier },
+        { email: identifier.toLowerCase() }
+      ]
+    },
     { projection: { _id: 1, username: 1, sessionVersion: 1 } }
   );
-  assert(user, 'No VaultFlow account matched that email. No test upload was started.');
+  assert(user, 'No VaultFlow account matched that username or email in the connected database. No test upload was started.');
 
   const userId = user._id;
   const token = jwt.sign(
