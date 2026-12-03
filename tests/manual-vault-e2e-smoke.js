@@ -68,7 +68,7 @@ async function main() {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   let email = '';
   try {
-    email = (await rl.question('Enter the email address of your VaultFlow test account (input is not displayed): '))
+    email = (await rl.question('Enter the email address of your VaultFlow account (used only to select your account): '))
       .trim().toLowerCase();
   } finally {
     rl.close();
