@@ -231,8 +231,8 @@
 
   async function uploadOneFile(file) {
     const extension = String(file.name.split('.').pop() || '').toLowerCase();
-    const mimeType = file.type || MIME_BY_EXTENSION[extension] || '';
-    if (!MIME_BY_EXTENSION[extension] || mimeType !== MIME_BY_EXTENSION[extension]) {
+    const mimeType = MIME_BY_EXTENSION[extension] || '';
+    if (!mimeType) {
       throw new Error('This file type is not supported. Choose PDF, JPG, PNG, WebP, GIF, TXT, CSV, DOCX, or XLSX.');
     }
     if (!file.size) throw new Error('Empty files cannot be uploaded.');
