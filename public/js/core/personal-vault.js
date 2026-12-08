@@ -169,11 +169,141 @@
     load();
   }
 
+
+  const MAX_FILE_BYTES = 50 * 1024 * 1024;
+  const MIME_BY_EXTENSION = Object.freeze({
+    pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+    png: 'image/png', webp: 'image/webp', gif: 'image/gif',
+    txt: 'text/plain', csv: 'text/csv',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  });
+
+  function uploadStatus(name, message, statusClass) {
+    const queue = $('pvUploadQueue');
+    if (!queue) return null;
+    const row = document.createElement('div');
+    row.className = 'pv-upload-item';
+    const copy = document.createElement('div');
+    copy.className = 'pv-upload-item-copy';
+    const title = document.createElement('strong');
+    title.textContent = name;
+    const detail = document.createElement('span');
+    detail.textContent = message;
+    copy.append(title, detail);
+    const status = document.createElement('span');
+    status.className = 'pv-upload-item-status' + (statusClass ? ' ' + statusClass : '');
+    status.textContent = statusClass === 'is-error' ? 'Failed' : 'Preparing';
+    const track = document.createElement('div');
+    track.className = 'pv-upload-track';
+    const fill = document.createElement('span');
+    track.append(fill);
+    row.append(copy, status, track);
+    queue.append(row);
+    return {
+      update(messageText, percent, label, error) {
+        detail.textContent = messageText;
+        status.textContent = label;
+        status.classList.toggle('is-error', Boolean(error));
+        status.classList.toggle('is-success', label === 'Complete');
+        fill.style.width = Math.max(0, Math.min(100, percent || 0)) + '%';
+      }
+    };
+  }
+
+  function putFileToStorage(url, headers, file, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', url, true);
+      Object.entries(headers || {}).forEach(([key, value]) => xhr.setRequestHeader(key, value));
+      xhr.upload.addEventListener('progress', event => {
+        if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+      });
+      xhr.addEventListener('load', () => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve();
+        else reject(new Error('Storage upload failed (' + xhr.status + '). Check the bucket CORS settings and try again.'));
+      });
+      xhr.addEventListener('error', () => reject(new Error('Could not reach private storage. Check your connection and bucket CORS settings.')));
+      xhr.addEventListener('abort', () => reject(new Error('Upload was cancelled.')));
+      xhr.send(file);
+    });
+  }
+
+  async function uploadOneFile(file) {
+    const extension = String(file.name.split('.').pop() || '').toLowerCase();
+    const mimeType = MIME_BY_EXTENSION[extension] || '';
+    if (!mimeType) {
+      throw new Error('This file type is not supported. Choose PDF, JPG, PNG, WebP, GIF, TXT, CSV, DOCX, or XLSX.');
+    }
+    if (!file.size) throw new Error('Empty files cannot be uploaded.');
+    if (file.size > MAX_FILE_BYTES) throw new Error('File is larger than the 50 MiB limit.');
+    const initialized = await api('/api/vault/uploads', {
+      method: 'POST',
+      body: JSON.stringify({ originalName: file.name, mimeType, sizeBytes: file.size, folderId: state.folderId })
+    });
+    if (!initialized.upload || !initialized.upload.url || initialized.upload.method !== 'PUT') {
+      throw new Error('The server did not return a valid upload destination.');
+    }
+    await putFileToStorage(initialized.upload.url, initialized.upload.headers, file, percent => {
+      const item = $('pvUploadQueue')?.lastElementChild;
+      if (item) {
+        const detail = item.querySelector('.pv-upload-item-copy span');
+        const fill = item.querySelector('.pv-upload-track span');
+        if (detail) detail.textContent = 'Uploading… ' + percent + '%';
+        if (fill) fill.style.width = percent + '%';
+      }
+    });
+    await api('/api/vault/uploads/' + encodeURIComponent(initialized.fileId) + '/complete', { method: 'POST' });
+  }
+
+  async function chooseFiles() {
+    const picker = $('pvFileInput');
+    if (!picker) return;
+    picker.click();
+  }
+
+  async function handleSelectedFiles() {
+    const picker = $('pvFileInput');
+    const files = Array.from(picker?.files || []);
+    if (!files.length) return;
+    $('pvUploadPanel').hidden = false;
+    $('pvUploadQueue').replaceChildren();
+    $('pvUploadButton').disabled = true;
+    $('pvUploadButton').textContent = 'Uploading…';
+    let completed = 0;
+    let failed = 0;
+    try {
+      for (const file of files) {
+        const item = uploadStatus(file.name, 'Preparing secure upload…');
+        try {
+          item.update('Preparing secure upload…', 0, 'Preparing', false);
+          await uploadOneFile(file);
+          item.update('Verified and saved to your vault.', 100, 'Complete', false);
+          completed++;
+        } catch (error) {
+          item.update(error.message || 'Upload failed.', 0, 'Failed', true);
+          failed++;
+        }
+      }
+      await load();
+      feedback(completed + ' file(s) uploaded and verified' + (failed ? '; ' + failed + ' failed.' : '.'), failed > 0);
+    } catch (error) {
+      feedback(error.message, true);
+    } finally {
+      $('pvUploadButton').disabled = false;
+      $('pvUploadButton').textContent = '＋ Upload files';
+      if (picker) picker.value = '';
+    }
+  }
+
   function init() {
     const root = $('personalVaultPage');
     if (!root || root.dataset.pvBound === '1') return;
     root.dataset.pvBound = '1';
     $('pvNewFolderButton').addEventListener('click', createFolder);
+    $('pvUploadButton').addEventListener('click', chooseFiles);
+    $('pvFileInput').addEventListener('change', handleSelectedFiles);
+    $('pvUploadDismiss').addEventListener('click', () => { $('pvUploadPanel').hidden = true; $('pvUploadQueue').replaceChildren(); });
     root.addEventListener('click', event => {
       const open = event.target.closest('[data-pv-open-folder]');
       if (open) return navigateToFolder(open.dataset.pvOpenFolder, open.dataset.pvFolderName);

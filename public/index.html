@@ -1836,7 +1836,8 @@ body { overscroll-behavior-y: auto; }
 .app-container { min-height: 100vh; height: auto; overflow: visible; }
 .main-content { min-height: 100vh; height: auto; overflow: visible; }
 @media (max-width: 768px) { body.mobile-nav-open { overflow: hidden; } .main-content { min-height: 100dvh; overflow: visible; } }
-</style></head>
+</style><link rel="stylesheet" href="/css/personal-vault.css"/>
+</head>
 <body>
 <!-- Auth Container -->
 <div class="auth-container" id="authContainer">
@@ -2317,7 +2318,8 @@ body { overscroll-behavior-y: auto; }
     <div class="page-header pv-page-header">
       <div><h1 class="page-title" id="personalVaultTitle">Personal Vault</h1><p class="page-subtitle">A private space for your files and personal notes.</p></div>
       <div class="pv-header-actions">
-        <button class="btn btn-primary" id="pvUploadButton" type="button" disabled title="Secure upload workflow is being implemented">＋ Upload files</button>
+        <button class="btn btn-primary" id="pvUploadButton" type="button">＋ Upload files</button>
+        <input id="pvFileInput" type="file" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.txt,.csv,.docx,.xlsx,application/pdf,image/jpeg,image/png,image/webp,image/gif,text/plain,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
         <button class="btn btn-secondary" id="pvNewFolderButton" type="button">＋ New folder</button>
       </div>
     </div>
@@ -2330,6 +2332,10 @@ body { overscroll-behavior-y: auto; }
         <div class="pv-progress-track" role="progressbar" aria-label="Storage used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="pvStorageProgress"><span id="pvStorageProgressFill"></span></div>
       </div>
       <div class="pv-storage-status"><span class="pv-status-dot"></span>Private storage</div>
+    </div>
+    <div class="pv-upload-panel card" id="pvUploadPanel" hidden aria-live="polite">
+      <div class="pv-upload-panel-heading"><strong>Upload queue</strong><button type="button" class="pv-upload-dismiss" id="pvUploadDismiss" aria-label="Dismiss upload status">×</button></div>
+      <div id="pvUploadQueue"></div>
     </div>
     <div class="pv-toolbar">
       <div class="pv-breadcrumbs" id="pvBreadcrumbs" aria-label="Folder location"><button type="button" data-pv-root>All files</button></div>
@@ -5091,6 +5097,8 @@ body { overscroll-behavior-y: auto; }
             toggleMobileMenu(false);
         }
     </script>
+<script src="/js/core/personal-vault.js"></script>
+<script src="/js/core/personal-vault-notes.js"></script>
 <!-- Chart.js Library -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
