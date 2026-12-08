@@ -150,3 +150,23 @@
 #personalVaultPage .pv-note-attachment-preview small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-secondary);font-size:9px}
 #personalVaultPage .pv-note-attachment-preview.is-unavailable img{display:none}
 #personalVaultPage .pv-note-attachment-chip{display:inline-flex;align-items:center;max-width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text-secondary);font-size:10px;overflow-wrap:anywhere}
+
+
+/* Secure upload queue */
+#personalVaultPage .pv-upload-panel { margin: 0 0 18px; padding: 16px 18px; }
+#personalVaultPage .pv-upload-panel[hidden] { display: none; }
+#personalVaultPage .pv-upload-panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
+#personalVaultPage .pv-upload-dismiss { border:0; background:transparent; color:var(--text-secondary); font-size:24px; line-height:1; cursor:pointer; padding:2px 8px; }
+#personalVaultPage .pv-upload-item { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 14px; padding:12px 0; border-top:1px solid var(--border); }
+#personalVaultPage .pv-upload-item-copy { display:flex; flex-direction:column; min-width:0; gap:2px; }
+#personalVaultPage .pv-upload-item-copy strong { overflow-wrap:anywhere; font-size:13px; }
+#personalVaultPage .pv-upload-item-copy span { color:var(--text-secondary); font-size:12px; }
+#personalVaultPage .pv-upload-item-status { align-self:center; font-size:12px; font-weight:700; color:var(--text-secondary); }
+#personalVaultPage .pv-upload-item-status.is-success { color:var(--secondary); }
+#personalVaultPage .pv-upload-item-status.is-error { color:var(--danger); }
+#personalVaultPage .pv-upload-track { grid-column:1 / -1; height:5px; border-radius:99px; overflow:hidden; background:var(--border); }
+#personalVaultPage .pv-upload-track span { display:block; width:0; height:100%; border-radius:inherit; background:var(--primary); transition:width .15s ease; }
+@media (max-width:520px) {
+  #personalVaultPage .pv-upload-panel { padding:13px; }
+  #personalVaultPage .pv-upload-item { gap:6px 8px; }
+}
