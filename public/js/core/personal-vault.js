@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const state = { folderId: null, folderName: null, path: [], page: 1, pages: 0, total: 0, loaded: false, loading: false };
+  const state = { folderId: null, folderName: null, path: [], page: 1, pages: 0, total: 0, loaded: false, loading: false, folderChoices: [] };
   const PAGE_SIZE = 25;
   const GIB = 1024 * 1024 * 1024;
   let requestVersion = 0;
@@ -64,15 +64,32 @@
     $('pvCurrentFolderLabel').textContent = state.folderName ? 'Inside ' + state.folderName : 'Your uploaded documents and media';
   }
 
+  async function collectFolderChoices(parentId = null, depth = 0, prefix = '') {
+    if (depth > 5) return [];
+    const query = parentId ? '?parentId=' + encodeURIComponent(parentId) : '';
+    const data = await api('/api/vault/folders' + query);
+    const folders = Array.isArray(data.folders) ? data.folders : [];
+    const choices = [];
+    for (const folder of folders) {
+      const label = prefix + folder.name;
+      choices.push({ id: String(folder._id), label });
+      choices.push(...await collectFolderChoices(String(folder._id), depth + 1, label + ' / '));
+    }
+    return choices;
+  }
+
   async function loadFolders(version) {
     const query = state.folderId ? '?parentId=' + encodeURIComponent(state.folderId) : '';
     const data = await api('/api/vault/folders' + query);
     if (version !== requestVersion) return;
     const folders = Array.isArray(data.folders) ? data.folders : [];
+    state.folderChoices = await collectFolderChoices();
+    if (version !== requestVersion) return;
     $('pvFolderList').innerHTML = folders.length ? folders.map(folder => `
       <div class="pv-folder-row">
         <button class="pv-folder-open" type="button" data-pv-open-folder="${escapeHtml(folder._id)}" data-pv-folder-name="${escapeHtml(folder.name)}"><span aria-hidden="true">📁</span><span>${escapeHtml(folder.name)}</span></button>
         <button class="pv-folder-rename" type="button" data-pv-rename-folder="${escapeHtml(folder._id)}" data-pv-folder-name="${escapeHtml(folder.name)}" aria-label="Rename ${escapeHtml(folder.name)}" title="Rename folder">Rename</button>
+        <button class="pv-folder-delete" type="button" data-pv-delete-folder="${escapeHtml(folder._id)}" data-pv-folder-name="${escapeHtml(folder.name)}" title="Delete empty folder">Delete</button>
       </div>`).join('') : '<div class="pv-empty-mini"><span>📂</span><strong>No folders here</strong><small>Create a folder to organise your files.</small></div>';
   }
 
@@ -86,11 +103,13 @@
     state.total = Number(pagination.total) || 0;
     state.pages = Number(pagination.pages) || 0;
     $('pvFileCount').textContent = state.total + (state.total === 1 ? ' file' : ' files');
+    const folderOptions = '<option value="">All files (root)</option>' + state.folderChoices.map(folder => '<option value="' + escapeHtml(folder.id) + '">' + escapeHtml(folder.label) + '</option>').join('');
     $('pvFileList').innerHTML = files.length ? files.map(file => `
-      <div class="pv-file-row">
+      <div class="pv-file-row" data-pv-file-row="${escapeHtml(file.id)}">
         <span class="pv-file-icon" aria-hidden="true">${file.mimeType === 'application/pdf' ? '📕' : (String(file.mimeType || '').startsWith('image/') ? '🖼️' : '📄')}</span>
-        <span class="pv-file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}<small>${escapeHtml(file.extension || file.mimeType || 'File')} • ${formatBytes(file.sizeBytes)}</small></span>
+        <button class="pv-file-open" type="button" data-pv-open-file="${escapeHtml(file.id)}" aria-label="Open ${escapeHtml(file.name)}"><span class="pv-file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}<small>${escapeHtml(file.extension || file.mimeType || 'File')} • ${formatBytes(file.sizeBytes)}</small></span></button>
         <span class="pv-file-date">${file.createdAt ? new Date(file.createdAt).toLocaleDateString() : ''}</span>
+        <label class="pv-file-move-label">Move to <select data-pv-move-file="${escapeHtml(file.id)}" aria-label="Move ${escapeHtml(file.name)} to folder"><option value="">All files (root)</option>${state.folderChoices.map(folder => '<option value="' + escapeHtml(folder.id) + '"' + (String(file.folderId || '') === folder.id ? ' selected' : '') + '>' + escapeHtml(folder.label) + '</option>').join('')}</select></label>
       </div>`).join('') : '<div class="pv-empty-state"><div class="pv-empty-art" aria-hidden="true">📄</div><h3>No available files yet</h3><p>Files will appear here after a secure upload has completed verification. Quarantined files are intentionally hidden.</p></div>';
     const paginationEl = $('pvPagination');
     paginationEl.hidden = state.pages <= 1;
@@ -131,6 +150,34 @@
       await api('/api/vault/folders', { method: 'POST', body: JSON.stringify({ name: name.trim(), parentId: state.folderId }) });
       feedback('Folder created.');
       await load();
+    } catch (error) { feedback(error.message, true); }
+  }
+
+  async function deleteFolder(id, name) {
+    if (!window.confirm('Delete the empty folder "' + name + '"? Folders containing files, notes, or subfolders cannot be deleted.')) return;
+    try {
+      await api('/api/vault/folders/' + encodeURIComponent(id), { method: 'DELETE' });
+      feedback('Folder deleted.');
+      await load();
+    } catch (error) { feedback(error.message, true); }
+  }
+
+  async function moveFile(id, folderId) {
+    try {
+      await api('/api/vault/files/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ folderId: folderId || null }) });
+      feedback('File moved.');
+      await load();
+    } catch (error) { feedback(error.message, true); await load(); }
+  }
+
+  async function openFile(id) {
+    try {
+      const row = $('pvFileList').querySelector('[data-pv-file-row="' + id + '"]');
+      const name = row?.querySelector('.pv-file-name')?.textContent?.trim() || 'Vault file';
+      const file = await api('/api/vault/files/' + encodeURIComponent(id) + '/download' + (row?.querySelector('.pv-file-icon')?.textContent?.includes('🖼️') ? '?preview=true' : ''));
+      const url = file.previewUrl || file.downloadUrl;
+      if (!url) throw new Error('The file link could not be created.');
+      window.open(url, '_blank', 'noopener,noreferrer');
     } catch (error) { feedback(error.message, true); }
   }
 
@@ -309,11 +356,16 @@
       if (open) return navigateToFolder(open.dataset.pvOpenFolder, open.dataset.pvFolderName);
       const rename = event.target.closest('[data-pv-rename-folder]');
       if (rename) return renameFolder(rename.dataset.pvRenameFolder, rename.dataset.pvFolderName);
+      const removeFolder = event.target.closest('[data-pv-delete-folder]');
+      if (removeFolder) return deleteFolder(removeFolder.dataset.pvDeleteFolder, removeFolder.dataset.pvFolderName);
+      const openFileButton = event.target.closest('[data-pv-open-file]');
+      if (openFileButton) return openFile(openFileButton.dataset.pvOpenFile);
       const crumb = event.target.closest('[data-pv-crumb]');
       if (crumb) return navigateToCrumb(Number(crumb.dataset.pvCrumb));
       if (event.target.closest('[data-pv-root]')) return navigateToCrumb(0);
       if (event.target.closest('[data-pv-retry]')) return load();
     });
+    $('pvFileList').addEventListener('change', event => { const select = event.target.closest('[data-pv-move-file]'); if (select) moveFile(select.dataset.pvMoveFile, select.value); });
     $('pvPrevPage').addEventListener('click', () => { if (state.page > 1) { state.page--; load(); } });
     $('pvNextPage').addEventListener('click', () => { if (state.page < state.pages) { state.page++; load(); } });
   }
