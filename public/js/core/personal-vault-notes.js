@@ -204,11 +204,41 @@
     state.status=status; state.query=''; $('pvNoteSearch').value='';
     $('pvQuickNote').hidden=status!=='active'; loadNotes();
   }
+  let readingNoteId = null;
+  async function openReader(note) {
+    if (!note) return;
+    readingNoteId = note.id;
+    $('pvReaderCategory').textContent = note.category || 'Personal';
+    $('pvReaderTitle').textContent = note.title || 'Untitled note';
+    $('pvReaderMeta').textContent = (note.updatedAt ? 'Updated ' + new Date(note.updatedAt).toLocaleString() : '') + (note.pinned ? ' · Pinned' : '');
+    $('pvReaderContent').textContent = note.content || '';
+    $('pvReaderTags').innerHTML = (note.tags || []).map(tag => '<span>' + esc(tag) + '</span>').join('');
+    const files = (note.attachments || []).map(id => state.files.find(file => String(file.id) === String(id))).filter(Boolean);
+    $('pvReaderAttachments').hidden = !files.length;
+    $('pvReaderAttachmentList').innerHTML = files.map(file => '<button type="button" class="pv-reader-attachment" data-pv-reader-file="' + esc(file.id) + '"><span aria-hidden="true">' + (/^image\//.test(file.mimeType || '') ? '🖼️' : '📎') + '</span><span>' + esc(file.name) + '<small>' + esc(file.mimeType || 'File') + '</small></span><span aria-hidden="true">↗</span></button>').join('');
+    $('pvNoteReader').hidden = false;
+    document.body.classList.add('pv-reader-open');
+  }
+  function closeReader() {
+    $('pvNoteReader').hidden = true;
+    document.body.classList.remove('pv-reader-open');
+    readingNoteId = null;
+  }
+  async function openReaderAttachment(id) {
+    try {
+      const file = state.files.find(item => String(item.id) === String(id));
+      const image = /^image\/(jpeg|png|webp|gif)$/.test(file?.mimeType || '');
+      const result = await api('/api/vault/files/' + encodeURIComponent(id) + '/download' + (image ? '?preview=true' : ''));
+      const url = result.previewUrl || result.downloadUrl;
+      if (!url) throw new Error('Attachment link could not be created.');
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch (error) { setFeedback(error.message, true); }
+  }
   function openFromTarget(target) {
     const card=target.closest('[data-pv-note-open]');
     if(!card || target.closest('button')) return;
     const note=state.notes.find(item=>item.id===card.dataset.pvNoteOpen);
-    if(note) openEditor(note);
+    if(note) openReader(note);
   }
   function init() {
     const root=$('personalVaultPage');
@@ -223,9 +253,13 @@
     $('pvNoteColor').addEventListener('change',scheduleAutosave);
     $('pvNoteAttachmentChoices').addEventListener('change',scheduleAutosave);
     $('pvNoteClose').addEventListener('click',closeEditor);
+    $('pvReaderClose').addEventListener('click',closeReader);
+    $('pvReaderEdit').addEventListener('click',()=>{const note=state.notes.find(item=>item.id===readingNoteId);if(note){closeReader();openEditor(note);}});
+    $('pvReaderAttachments').addEventListener('click',event=>{const button=event.target.closest('[data-pv-reader-file]');if(button)openReaderAttachment(button.dataset.pvReaderFile);});
+    $('pvNoteReader').addEventListener('click',event=>{if(event.target===$('pvNoteReader'))closeReader();});
     $('pvNoteCancel').addEventListener('click',closeEditor);
     $('pvNoteModal').addEventListener('click',event=>{if(event.target===$('pvNoteModal'))closeEditor();});
-    document.addEventListener('keydown',event=>{if($('pvNoteModal').hidden)return;if(event.key==='Escape'){event.preventDefault();closeEditor();}if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();persistEditor(true);}if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();closeEditor();}});
+    document.addEventListener('keydown',event=>{if(!$('pvNoteReader').hidden&&event.key==='Escape'){event.preventDefault();closeReader();return;}if($('pvNoteModal').hidden)return;if(event.key==='Escape'){event.preventDefault();closeEditor();}if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();persistEditor(true);}if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();closeEditor();}});
     $('pvNotesList').addEventListener('click',event=>{
       openFromTarget(event.target);
       const pin=event.target.closest('[data-pv-note-pin]'), archive=event.target.closest('[data-pv-note-archive]'), trash=event.target.closest('[data-pv-note-trash]'), restore=event.target.closest('[data-pv-note-restore]'), remove=event.target.closest('[data-pv-note-delete]');
