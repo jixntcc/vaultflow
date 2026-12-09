@@ -422,7 +422,8 @@ async function handleFileManager(req, res, route, user) {
       res.setHeader('Allow', 'GET');
       return sendJson(res, 405, { error: 'Method not allowed' });
     }
-    const folderId = parseOwnedParentId(url.searchParams.get('folderId'));
+    const allFolders = url.searchParams.get('allFolders') === 'true';
+    const folderId = allFolders ? undefined : parseOwnedParentId(url.searchParams.get('folderId'));
     if (folderId) {
       const folder = await VaultFolder.findOne({ _id: folderId, userId: user._id }).select('_id').lean().maxTimeMS(10000);
       if (!folder) return sendJson(res, 404, { error: 'Folder not found' });
@@ -433,7 +434,7 @@ async function handleFileManager(req, res, route, user) {
       return sendJson(res, 400, { error: 'page and limit must be positive integers' });
     }
     const limit = Math.min(rawLimit, MAX_LIST_LIMIT);
-    const filter = { userId: user._id, folderId, status: 'available' };
+    const filter = { userId: user._id, status: 'available', ...(allFolders ? {} : { folderId }) };
     const [total, files] = await Promise.all([
       VaultFile.countDocuments(filter).maxTimeMS(10000),
       VaultFile.find(filter)
