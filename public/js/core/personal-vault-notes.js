@@ -24,7 +24,7 @@
     if (state.filesLoaded) return;
     state.filesLoaded = true;
     try {
-      const data = await api('/api/vault/files?limit=100&page=1');
+      const data = await api('/api/vault/files?limit=100&page=1&allFolders=true');
       state.files = Array.isArray(data.files) ? data.files : [];
       renderNotes();
     } catch (_) { state.files = []; }
@@ -102,7 +102,7 @@
   async function loadAttachmentChoices(selected=[]) {
     $('pvNoteAttachmentChoices').innerHTML='<small>Loading your available files…</small>';
     try {
-      const data=await api('/api/vault/files?limit=100&page=1');
+      const data=await api('/api/vault/files?limit=100&page=1&allFolders=true');
       state.files=Array.isArray(data.files)?data.files:[];
       state.attachmentsReady=true;
       $('pvNoteAttachmentChoices').innerHTML=state.files.length ? state.files.map(file=>`
