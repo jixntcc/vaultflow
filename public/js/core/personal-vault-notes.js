@@ -230,6 +230,8 @@
     readingNoteId = null;
   }
   async function openReaderAttachment(id) {
+    const tab = window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
     try {
       const file = state.files.find(item => String(item.id) === String(id));
       const mime = file?.mimeType || '';
@@ -237,8 +239,9 @@
       const result = await api('/api/vault/files/' + encodeURIComponent(id) + '/download' + (inline ? '?preview=true' : ''));
       const url = result.previewUrl || result.downloadUrl;
       if (!url) throw new Error('Attachment link could not be created.');
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } catch (error) { setFeedback(error.message, true); }
+      if (tab) tab.location.href = url;
+      else { const link = document.createElement('a'); link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.click(); }
+    } catch (error) { if (tab) tab.close(); setFeedback(error.message, true); }
   }
   function openFromTarget(target) {
     const card=target.closest('[data-pv-note-open]');
