@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const state = { notes: [], files: [], bound: false, loading: false, query: '', saveTimer: null, saveChain: Promise.resolve(), saveVersion: 0, savedVersion: 0, editorId: null, editorBase: null, attachmentsReady: false, pendingAttachmentIds: [], status: 'active', filesLoaded: false, previewing: new Set(), previewUrls: new Map() };
+  const state = { notes: [], files: [], bound: false, loading: false, query: '', saveTimer: null, saveChain: Promise.resolve(), saveVersion: 0, savedVersion: 0, editorId: null, editorBase: null, attachmentsReady: false, pendingAttachmentIds: [], status: 'active', filesLoaded: false, filesPromise: null, previewing: new Set(), previewUrls: new Map() };
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const token = () => localStorage.getItem('vf_token');
   async function api(path, options = {}) {
@@ -22,12 +22,16 @@
 
   async function loadAvailableFiles() {
     if (state.filesLoaded) return;
-    state.filesLoaded = true;
-    try {
-      const data = await api('/api/vault/files?limit=100&page=1&allFolders=true');
-      state.files = Array.isArray(data.files) ? data.files : [];
-      renderNotes();
-    } catch (_) { state.files = []; }
+    if (state.filesPromise) return state.filesPromise;
+    state.filesPromise = (async () => {
+      try {
+        const data = await api('/api/vault/files?limit=100&page=1&allFolders=true');
+        state.files = Array.isArray(data.files) ? data.files : [];
+        state.filesLoaded = true;
+        renderNotes();
+      } catch (_) { state.files = []; state.filesLoaded = true; }
+    })();
+    await state.filesPromise;
   }
   function attachmentMarkup(note) {
     return (note.attachments || []).map(id => {
@@ -207,6 +211,7 @@
   let readingNoteId = null;
   async function openReader(note) {
     if (!note) return;
+    await loadAvailableFiles();
     readingNoteId = note.id;
     $('pvReaderCategory').textContent = note.category || 'Personal';
     $('pvReaderTitle').textContent = note.title || 'Untitled note';
