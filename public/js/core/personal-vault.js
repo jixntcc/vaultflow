@@ -171,6 +171,8 @@
   }
 
   async function openFile(id) {
+    const tab = window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
     try {
       const row = $('pvFileList').querySelector('[data-pv-file-row="' + id + '"]');
       const name = row?.querySelector('.pv-file-name')?.textContent?.trim() || 'Vault file';
@@ -179,8 +181,9 @@
       const file = await api('/api/vault/files/' + encodeURIComponent(id) + '/download' + (inline ? '?preview=true' : ''));
       const url = file.previewUrl || file.downloadUrl;
       if (!url) throw new Error('The file link could not be created.');
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } catch (error) { feedback(error.message, true); }
+      if (tab) tab.location.href = url;
+      else { const link = document.createElement('a'); link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.click(); }
+    } catch (error) { if (tab) tab.close(); feedback(error.message, true); }
   }
 
   async function renameFolder(id, currentName) {
