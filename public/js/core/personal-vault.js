@@ -105,7 +105,7 @@
     $('pvFileCount').textContent = state.total + (state.total === 1 ? ' file' : ' files');
     const folderOptions = '<option value="">All files (root)</option>' + state.folderChoices.map(folder => '<option value="' + escapeHtml(folder.id) + '">' + escapeHtml(folder.label) + '</option>').join('');
     $('pvFileList').innerHTML = files.length ? files.map(file => `
-      <div class="pv-file-row" data-pv-file-row="${escapeHtml(file.id)}">
+      <div class="pv-file-row" data-pv-file-row="${escapeHtml(file.id)}" data-pv-mime="${escapeHtml(file.mimeType || '')}">
         <span class="pv-file-icon" aria-hidden="true">${file.mimeType === 'application/pdf' ? '📕' : (String(file.mimeType || '').startsWith('image/') ? '🖼️' : '📄')}</span>
         <button class="pv-file-open" type="button" data-pv-open-file="${escapeHtml(file.id)}" aria-label="Open ${escapeHtml(file.name)}"><span class="pv-file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}<small>${escapeHtml(file.extension || file.mimeType || 'File')} • ${formatBytes(file.sizeBytes)}</small></span></button>
         <span class="pv-file-date">${file.createdAt ? new Date(file.createdAt).toLocaleDateString() : ''}</span>
@@ -174,7 +174,9 @@
     try {
       const row = $('pvFileList').querySelector('[data-pv-file-row="' + id + '"]');
       const name = row?.querySelector('.pv-file-name')?.textContent?.trim() || 'Vault file';
-      const file = await api('/api/vault/files/' + encodeURIComponent(id) + '/download' + (row?.querySelector('.pv-file-icon')?.textContent?.includes('🖼️') ? '?preview=true' : ''));
+      const mime = row?.dataset.pvMime || '';
+      const inline = /^image\/(jpeg|png|webp|gif)$/.test(mime) || ['application/pdf', 'text/plain', 'text/csv'].includes(mime);
+      const file = await api('/api/vault/files/' + encodeURIComponent(id) + '/download' + (inline ? '?preview=true' : ''));
       const url = file.previewUrl || file.downloadUrl;
       if (!url) throw new Error('The file link could not be created.');
       window.open(url, '_blank', 'noopener,noreferrer');
