@@ -515,7 +515,8 @@ async function handleFileManager(req, res, route, user) {
       .select('_id objectKey originalName mimeType').lean().maxTimeMS(10000);
     if (!file) return sendJson(res, 404, { error: 'Available file not found' });
     if (url.searchParams.get('preview') === 'true') {
-      if (!/^image\/(jpeg|png|webp|gif)$/.test(file.mimeType || '')) {
+      if (!/^image\/(jpeg|png|webp|gif)$/.test(file.mimeType || '') &&
+          !['application/pdf', 'text/plain', 'text/csv'].includes(file.mimeType || '')) {
         return sendJson(res, 415, { error: 'Inline preview is not supported for this file type' });
       }
       const previewUrl = await createPresignedInlineGetUrl({ key: file.objectKey, expiresIn: 60 });
