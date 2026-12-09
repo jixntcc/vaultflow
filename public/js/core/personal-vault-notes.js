@@ -232,8 +232,9 @@
   async function openReaderAttachment(id) {
     try {
       const file = state.files.find(item => String(item.id) === String(id));
-      const image = /^image\/(jpeg|png|webp|gif)$/.test(file?.mimeType || '');
-      const result = await api('/api/vault/files/' + encodeURIComponent(id) + '/download' + (image ? '?preview=true' : ''));
+      const mime = file?.mimeType || '';
+      const inline = /^image\/(jpeg|png|webp|gif)$/.test(mime) || ['application/pdf', 'text/plain', 'text/csv'].includes(mime);
+      const result = await api('/api/vault/files/' + encodeURIComponent(id) + '/download' + (inline ? '?preview=true' : ''));
       const url = result.previewUrl || result.downloadUrl;
       if (!url) throw new Error('Attachment link could not be created.');
       window.open(url, '_blank', 'noopener,noreferrer');
