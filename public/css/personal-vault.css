@@ -170,3 +170,35 @@
   #personalVaultPage .pv-upload-panel { padding:13px; }
   #personalVaultPage .pv-upload-item { gap:6px 8px; }
 }
+
+
+/* File actions and reader-first note experience */
+#personalVaultPage .pv-folder-row { gap:8px; }
+#personalVaultPage .pv-folder-delete { border:1px solid var(--border); background:transparent; color:var(--danger); border-radius:8px; padding:6px 9px; cursor:pointer; font-size:12px; }
+#personalVaultPage .pv-file-row { grid-template-columns:auto minmax(0,1fr) auto; align-items:center; }
+#personalVaultPage .pv-file-open { min-width:0; border:0; padding:0; background:transparent; color:inherit; text-align:left; cursor:pointer; }
+#personalVaultPage .pv-file-open:hover .pv-file-name { color:var(--primary); text-decoration:underline; }
+#personalVaultPage .pv-file-move-label { grid-column:2 / -1; display:flex; align-items:center; gap:8px; color:var(--text-secondary); font-size:11px; }
+#personalVaultPage .pv-file-move-label select { max-width:230px; min-width:0; border:1px solid var(--border); border-radius:8px; padding:5px 8px; background:var(--surface); color:var(--text); font-size:12px; }
+#personalVaultPage .pv-note-reader-modal { z-index:1200; }
+#personalVaultPage .pv-note-reader { width:min(760px, calc(100vw - 28px)); max-height: min(88vh, 900px); overflow:auto; padding:clamp(22px, 4vw, 42px); }
+#personalVaultPage .pv-note-reader-toolbar { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:28px; color:var(--text-secondary); font-size:13px; }
+#personalVaultPage .pv-note-reader-toolbar > div { display:flex; align-items:center; gap:8px; }
+#personalVaultPage .pv-note-reader h2 { font-size:clamp(25px, 4vw, 36px); line-height:1.2; margin:0 0 10px; overflow-wrap:anywhere; }
+#personalVaultPage .pv-note-reader-meta { color:var(--text-secondary); font-size:12px; margin-bottom:26px; }
+#personalVaultPage .pv-note-reader-content { min-height:120px; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.85; font-size:15px; color:var(--text); }
+#personalVaultPage .pv-note-reader-tags { display:flex; flex-wrap:wrap; gap:7px; margin-top:24px; }
+#personalVaultPage .pv-note-reader-tags span { border-radius:99px; padding:4px 10px; background:var(--bg); color:var(--text-secondary); font-size:12px; }
+#personalVaultPage .pv-note-reader-attachments { border-top:1px solid var(--border); margin-top:28px; padding-top:18px; }
+#personalVaultPage .pv-note-reader-attachments h3 { font-size:14px; margin-bottom:10px; }
+#personalVaultPage .pv-reader-attachment { width:100%; display:flex; align-items:center; gap:12px; border:1px solid var(--border); border-radius:10px; padding:11px 13px; margin:7px 0; background:var(--surface); color:var(--text); text-align:left; cursor:pointer; }
+#personalVaultPage .pv-reader-attachment > span:nth-child(2) { flex:1; min-width:0; overflow-wrap:anywhere; }
+#personalVaultPage .pv-reader-attachment small { display:block; color:var(--text-secondary); margin-top:2px; }
+#personalVaultPage .pv-reader-attachment:hover { border-color:var(--primary); }
+@media (max-width:600px) {
+  #personalVaultPage .pv-file-row { grid-template-columns:auto minmax(0,1fr); }
+  #personalVaultPage .pv-file-date { grid-column:2; }
+  #personalVaultPage .pv-file-move-label { grid-column:1 / -1; }
+  #personalVaultPage .pv-file-move-label select { flex:1; max-width:none; }
+  #personalVaultPage .pv-folder-row { flex-wrap:wrap; }
+}

@@ -2369,6 +2369,16 @@ body { overscroll-behavior-y: auto; }
       </div>
       <div id="pvNotesList" class="pv-notes-list" aria-live="polite"><p class="pv-loading">Loading notes…</p></div>
     </section>
+    <div class="pv-note-modal pv-note-reader-modal" id="pvNoteReader" hidden>
+      <article class="card pv-note-reader" role="dialog" aria-modal="true" aria-labelledby="pvReaderTitle">
+        <div class="pv-note-reader-toolbar"><span id="pvReaderCategory">Personal</span><div><button class="btn btn-secondary" id="pvReaderEdit" type="button">Edit note</button><button class="pv-note-close" id="pvReaderClose" type="button" aria-label="Close note">×</button></div></div>
+        <h2 id="pvReaderTitle">Untitled note</h2>
+        <div class="pv-note-reader-meta" id="pvReaderMeta"></div>
+        <div class="pv-note-reader-content" id="pvReaderContent"></div>
+        <div class="pv-note-reader-tags" id="pvReaderTags"></div>
+        <section class="pv-note-reader-attachments" id="pvReaderAttachments" hidden><h3>Attachments</h3><div id="pvReaderAttachmentList"></div></section>
+      </article>
+    </div>
     <div class="pv-note-modal" id="pvNoteModal" hidden>
       <form class="card pv-note-editor" id="pvNoteForm">
         <div class="pv-card-heading"><div><h2 id="pvNoteEditorTitle">New note</h2><p>Only you can access this note.</p></div><button class="pv-note-close" id="pvNoteClose" type="button" aria-label="Close editor">×</button></div>

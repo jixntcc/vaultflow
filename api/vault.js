@@ -6,6 +6,7 @@ const jwt = require('jsonwebtoken');
 const VaultFile = require('../models/vault-file');
 const VaultUsage = require('../models/vault-usage');
 const VaultFolder = require('../models/vault-folder');
+const Note = require('../models/note');
 const { createPresignedPutUrl, createPresignedGetUrl, createPresignedInlineGetUrl, headR2Object, getR2Object, promoteR2Object, deleteR2Object } = require('../lib/storage/r2');
 
 const JWT_ISSUER = process.env.JWT_ISSUER || 'vaultflow';
@@ -364,6 +365,8 @@ function getManagerRoute(pathname) {
   if (pathname === '/api/vault/usage' || pathname === '/api/vault/usage/') return 'usage';
   const download = pathname.match(/^\/api\/vault\/files\/([a-f0-9]{24})\/download\/?$/i);
   if (download) return { type: 'download', id: download[1] };
+  const file = pathname.match(/^\/api\/vault\/files\/([a-f0-9]{24})\/?$/i);
+  if (file) return { type: 'file', id: file[1] };
   const folder = pathname.match(/^\/api\/vault\/folders\/([a-f0-9]{24})\/?$/i);
   if (folder) return { type: 'folder', id: folder[1] };
   return null;
@@ -419,7 +422,8 @@ async function handleFileManager(req, res, route, user) {
       res.setHeader('Allow', 'GET');
       return sendJson(res, 405, { error: 'Method not allowed' });
     }
-    const folderId = parseOwnedParentId(url.searchParams.get('folderId'));
+    const allFolders = url.searchParams.get('allFolders') === 'true';
+    const folderId = allFolders ? undefined : parseOwnedParentId(url.searchParams.get('folderId'));
     if (folderId) {
       const folder = await VaultFolder.findOne({ _id: folderId, userId: user._id }).select('_id').lean().maxTimeMS(10000);
       if (!folder) return sendJson(res, 404, { error: 'Folder not found' });
@@ -430,7 +434,7 @@ async function handleFileManager(req, res, route, user) {
       return sendJson(res, 400, { error: 'page and limit must be positive integers' });
     }
     const limit = Math.min(rawLimit, MAX_LIST_LIMIT);
-    const filter = { userId: user._id, folderId, status: 'available' };
+    const filter = { userId: user._id, status: 'available', ...(allFolders ? {} : { folderId }) };
     const [total, files] = await Promise.all([
       VaultFile.countDocuments(filter).maxTimeMS(10000),
       VaultFile.find(filter)
@@ -450,19 +454,56 @@ async function handleFileManager(req, res, route, user) {
   }
 
   if (route && typeof route === 'object' && route.type === 'folder') {
+    if (req.method === 'DELETE') {
+      const folder = await VaultFolder.findOne({ _id: route.id, userId: user._id }).select('_id').lean().maxTimeMS(10000);
+      if (!folder) return sendJson(res, 404, { error: 'Folder not found' });
+      const [childFolders, files, notes] = await Promise.all([
+        VaultFolder.countDocuments({ userId: user._id, parentId: folder._id }).maxTimeMS(10000),
+        VaultFile.countDocuments({ userId: user._id, folderId: folder._id }).maxTimeMS(10000),
+        Note.countDocuments({ userId: user._id, folderId: folder._id }).maxTimeMS(10000)
+      ]);
+      if (childFolders || files || notes) return sendJson(res, 409, { error: 'This folder is not empty. Move or remove its contents before deleting it.' });
+      await VaultFolder.deleteOne({ _id: folder._id, userId: user._id }).maxTimeMS(10000);
+      return sendJson(res, 200, { deleted: true });
+    }
+    if (req.method !== 'PATCH') {
+      res.setHeader('Allow', 'PATCH, DELETE');
+      return sendJson(res, 405, { error: 'Method not allowed' });
+    }
+    const body = getRequestBody(req);
+    const name = normalizeFolderName(body.name);
+    try {
+      const folder = await VaultFolder.findOneAndUpdate(
+        { _id: route.id, userId: user._id },
+        { $set: { name, normalizedName: name.toLocaleLowerCase('en-US') } },
+        { new: true, runValidators: true }
+      ).select('_id parentId name createdAt updatedAt').lean().maxTimeMS(10000);
+      if (!folder) return sendJson(res, 404, { error: 'Folder not found' });
+      return sendJson(res, 200, { folder: { id: String(folder._id), parentId: folder.parentId ? String(folder.parentId) : null, name: folder.name, createdAt: folder.createdAt, updatedAt: folder.updatedAt } });
+    } catch (error) {
+      if (error?.code === 11000) return sendJson(res, 409, { error: 'A folder with this name already exists here' });
+      throw error;
+    }
+  }
+
+  if (route && typeof route === 'object' && route.type === 'file') {
     if (req.method !== 'PATCH') {
       res.setHeader('Allow', 'PATCH');
       return sendJson(res, 405, { error: 'Method not allowed' });
     }
     const body = getRequestBody(req);
-    const name = normalizeFolderName(body.name);
-    const folder = await VaultFolder.findOneAndUpdate(
-      { _id: route.id, userId: user._id },
-      { $set: { name, normalizedName: name.toLocaleLowerCase('en-US') } },
-      { new: true, runValidators: true }
-    ).select('_id parentId name createdAt updatedAt').lean().maxTimeMS(10000);
-    if (!folder) return sendJson(res, 404, { error: 'Folder not found' });
-    return sendJson(res, 200, { folder: { id: String(folder._id), parentId: folder.parentId ? String(folder.parentId) : null, name: folder.name, createdAt: folder.createdAt, updatedAt: folder.updatedAt } });
+    const folderId = parseOwnedParentId(body.folderId);
+    if (folderId) {
+      const folder = await VaultFolder.findOne({ _id: folderId, userId: user._id }).select('_id').lean().maxTimeMS(10000);
+      if (!folder) return sendJson(res, 404, { error: 'Destination folder not found' });
+    }
+    const file = await VaultFile.findOneAndUpdate(
+      { _id: route.id, userId: user._id, status: 'available' },
+      { $set: { folderId } },
+      { new: true }
+    ).select('_id folderId originalName').lean().maxTimeMS(10000);
+    if (!file) return sendJson(res, 404, { error: 'Available file not found' });
+    return sendJson(res, 200, { file: { id: String(file._id), folderId: file.folderId ? String(file.folderId) : null, name: file.originalName } });
   }
 
   if (route && typeof route === 'object' && route.type === 'download') {
@@ -474,7 +515,8 @@ async function handleFileManager(req, res, route, user) {
       .select('_id objectKey originalName mimeType').lean().maxTimeMS(10000);
     if (!file) return sendJson(res, 404, { error: 'Available file not found' });
     if (url.searchParams.get('preview') === 'true') {
-      if (!/^image\/(jpeg|png|webp|gif)$/.test(file.mimeType || '')) {
+      if (!/^image\/(jpeg|png|webp|gif)$/.test(file.mimeType || '') &&
+          !['application/pdf', 'text/plain', 'text/csv'].includes(file.mimeType || '')) {
         return sendJson(res, 415, { error: 'Inline preview is not supported for this file type' });
       }
       const previewUrl = await createPresignedInlineGetUrl({ key: file.objectKey, expiresIn: 60 });
